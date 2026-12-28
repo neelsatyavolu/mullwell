@@ -1,6 +1,6 @@
 # Mullwell
 
-An all-in-one study app for classes. Give it notes, PDFs, photos of handwritten pages, a live lecture or just a topic, and it quizzes you on your own material, checks every answer key against that material, and schedules reviews up to your test date. It runs on the student's own ChatGPT or Grok subscription through [shared-ai-auth](https://github.com/neelsatyavolu/shared-ai-auth), so there is no AI bill. You sign in with a Mullwell account, and your study data syncs across your devices.
+An all-in-one study app for classes. Give it notes, PDFs, photos of handwritten pages, a live lecture or just a topic, and it quizzes you on your own material, checks every answer key against that material, and schedules reviews up to your test date. It runs on the student's own ChatGPT or Grok subscription through [shared-ai-auth](https://github.com/neelsatyavolu/shared-ai-auth), so there is no AI bill. You sign in with a Mullwell or Xanom account, and your study data syncs across your devices.
 
 Live at https://mullwell.xanom.co.
 
@@ -26,7 +26,7 @@ Open Settings, connect ChatGPT or Grok, and paste back the callback link or code
 
 `MULLWELL_SECRET` (16+ characters) signs the session cookie and encrypts the AI token cookies. Locally, accounts and synced data go to an on-disk PGlite database in `.data/`, so no other services are needed.
 
-In production, also set `DATABASE_URL` (Postgres; tables are created on first use), `APP_URL` (the site's address) and, for password reset email, `RESEND_API_KEY`.
+In production, also set `DATABASE_URL` (Postgres; tables are created on first use), `APP_URL` (the site's address) and, for password reset email, `RESEND_API_KEY`. "Continue with Xanom" needs `XANOM_ISSUER`, `XANOM_CLIENT_ID` and `XANOM_CLIENT_SECRET`.
 
 ## Checks
 
