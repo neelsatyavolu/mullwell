@@ -1,4 +1,5 @@
 "use client";
+import { MathText } from "@/components/MathText";
 import { useState } from "react";
 import { reasonLabel, restoreQuestion } from "./FixQuestion";
 import { ReviewDeck } from "./ReviewDeck";
@@ -52,7 +53,7 @@ export function CardsTab({ set, writing, onPractice, onCite }: Props) {
           {reported.map((item) => (
             <div key={item.id} className="inset small spread">
               <span className="stack" style={{ flex: "1 1 240px", minWidth: 0, gap: 2 }}>
-                <span className="clamp-2">{item.prompt}</span>
+                <span className="clamp-2"><MathText text={item.prompt} /></span>
                 <span className="muted">{reasonLabel(item.report?.reason)}</span>
               </span>
               <button type="button" className="btn btn-sm" onClick={() => restoreQuestion(set.id, item.id)}>Unsuspend</button>

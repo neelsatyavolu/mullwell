@@ -5,7 +5,7 @@ import type { Queryable } from "./client";
 // stored is ignored (last write wins). Each accepted write takes a new seq,
 // so a browser asks for "everything after seq N" to catch up.
 
-export const RECORD_KINDS = ["courses", "sets", "exams", "runs", "cards", "attempts"] as const;
+export const RECORD_KINDS = ["courses", "sets", "exams", "runs", "cards", "attempts", "assignments"] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
 export type Change = { kind: RecordKind; id: string; data: unknown | null; updatedAt: number };

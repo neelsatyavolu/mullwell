@@ -78,6 +78,10 @@ Presses are 90ms. Content arrives in 200ms. Water takes 900ms to settle, because
 - **Hint ladder.** Two hints on multiple choice, three otherwise, each stronger. Using one is free but the question comes back soon, and the card says so.
 - **Beat.** One idea on a card, with "Simpler", "Another example", "Why?" and "Ask the tutor" beneath. "Take a guess" and "Your turn" beats are answered on the card and never graded.
 - **Tutor drawer.** Slides over from the right (from the bottom on phones). The page behind stays usable.
+- **Attach box** (`components/Attach.tsx`). One box for everything: type or paste, and add files or photos to the same box. Each file is a chip that says what was read from it.
+- **Add your own, or have it written** (`components/class/Materials.tsx`). The same card on a unit, a test, an assignment and an empty set. The yellow button follows what the student is doing: it moves to "Add" once there's something in the box.
+- **Rows.** A list of units, topics or ideas in one card with rules between them. The whole row opens, or it has one small button.
+- **Due card.** A test or an assignment with a chip for the days left. The chip is stronger in the last three days and never red.
 - **Drill.** One question at a time until each is recalled, used to lock in a lesson and to cram.
 
 ## Voice
@@ -92,9 +96,12 @@ Say what the app knows and doesn't: "From your notes", "From the web", "This ans
 
 ## Layout
 
-- **Today**: the well and the one next thing, the three doors, tests coming up and an unfinished lesson, then classes and sets.
+- **Today**: the well and the one next thing, an unfinished lesson, what's coming up, classes, then the three doors. With nothing added yet, the doors come first.
 - **New** (`/new`): one page per door. It asks only what changes the plan.
-- **Set**: Learn, Practice, Cards, Notes, Source, More. The tutor floats over all of them.
+- **Class**: coming up, units, sets outside a unit, the three doors.
+- **Unit**: practice it, its material, one topic at a time, its tests and assignments.
+- **Assignment**: what it asks for, steps, what you need to know, material, instructions.
+- **Set**: Learn, Practice, Cards, Notes, Source, More. The tutor button sits in the page's header, never over content.
 - **Learn**: quick check, steps (beats, then a checkpoint), Lock it in, Teach it back.
 - **Notes**: From memory first, then Cover and recall, then Read.
 - **Test**: countdown, the plan for the hours left, Cram, Practice test, Last look.

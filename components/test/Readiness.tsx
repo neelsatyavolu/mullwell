@@ -1,4 +1,5 @@
 "use client";
+import { MathText } from "@/components/MathText";
 import Link from "next/link";
 import { generatePrimer, generateQuestions, useJob } from "@/lib/client/jobs";
 import { calibration, confidentMisses } from "@/lib/study/calibration";
@@ -26,7 +27,7 @@ function MaterialRow({ set }: { set: StudySet }) {
     <div className="spread inset small">
       <span role={job.error ? "alert" : undefined}>{set.title} has nothing to study yet.{job.error ? ` ${job.error}` : ""}</span>
       {set.origin === "web" ? (
-        <button className="btn btn-sm" onClick={() => void generatePrimer(set.id, set.title, "exam", set.pace)}>Try again</button>
+        <button className="btn btn-sm" onClick={() => void generatePrimer(set.id, "exam")}>Try again</button>
       ) : (
         <Link href={`/set/${set.id}?tab=source`} className="btn btn-sm">Add material</Link>
       )}
@@ -65,7 +66,7 @@ function SelfJudgement({ items, attempts }: { items: ExamItem[]; attempts: Attem
           <p className="small muted">Confident misses: you were sure, and it wasn&apos;t right.</p>
           {misses.map((i) => (
             <div key={i.id} className="spread inset small">
-              <span className="clamp-2" style={{ flex: "1 1 240px", minWidth: 0 }}>{i.concept || i.prompt}</span>
+              <span className="clamp-2" style={{ flex: "1 1 240px", minWidth: 0 }}><MathText text={i.concept || i.prompt} /></span>
               <Link href={`/set/${i.setId}?tab=practice`} className="btn btn-sm" aria-label={`Practice ${i.concept || "this question"}`}>Practice</Link>
             </div>
           ))}
@@ -93,7 +94,7 @@ export function Readiness({ counts: r, sets, items, attempts }: { counts: Counts
           </div>
         </>
       ) : (
-        <p className="muted">{sets.length ? "No checked questions yet. They appear here as they're written." : "Pick which sets this test covers below."}</p>
+        <p className="muted">No checked questions yet. They appear here as they&apos;re written.</p>
       )}
       <SelfJudgement items={items} attempts={attempts} />
       {sets.filter((s) => !s.sections.length).map((s) => <MaterialRow key={s.id} set={s} />)}

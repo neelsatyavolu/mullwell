@@ -4,6 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ConnectNotice } from "@/components/ConnectNotice";
 import { confirmDialog } from "@/components/Dialog";
+import { Materials } from "@/components/class/Materials";
 import { dayLabel } from "@/components/Library";
 import { Practice, WritingPlaceholder } from "@/components/Practice";
 import { PracticeTest } from "@/components/PracticeTest";
@@ -13,9 +14,11 @@ import { LastLook } from "@/components/test/LastLook";
 import { PastRun } from "@/components/test/PastRun";
 import { Readiness } from "@/components/test/Readiness";
 import { Well } from "@/components/Well";
+import { createFromMaterial } from "@/lib/client/create";
 import { timeLeft } from "@/lib/client/dates";
 import { attemptsList, levelOf, readyItems } from "@/lib/client/derived";
 import { clearSession, readSession, testDraftKey } from "@/lib/client/session";
+import { unitSets, writeUnit } from "@/lib/client/places";
 import { deleteExam, saveExam, useLibrary } from "@/lib/client/store";
 import { cramSize, pickCram } from "@/lib/study/cram";
 import { daysUntil, examTime, perDay, pickPracticeTest, readinessAt, reviewPlan, type ExamItem } from "@/lib/study/exam";
@@ -24,6 +27,8 @@ import { levelPercent, verdictsOf } from "@/lib/study/well";
 
 /** This many days out or fewer, the page leads with the hour-by-hour plan. */
 const CRAM_DAYS = 4;
+/** More units than this are written one at a time: each is a few minutes of the student's AI. */
+const MAX_WRITE = 3;
 
 export default function TestPage() {
   const { id } = useParams<{ id: string }>();
@@ -66,6 +71,9 @@ export default function TestPage() {
   const runs = Object.values(library.runs).filter((x) => x.examId === exam.id).sort((a, b) => b.at - a.at);
   // A test without a class can cover any set.
   const pickable = Object.values(library.sets).filter((s) => !course || s.courseId === exam.courseId || exam.setIds.includes(s.id));
+  const units = (course?.units ?? []).filter((u) => exam.unitIds?.includes(u.id));
+  /** Units on the test with nothing to study from yet. */
+  const bare = course ? units.filter((u) => !unitSets(library, course.id, u.id).length) : [];
   const over = testAt <= now;
   // Close enough that the hours matter more than the days.
   const cramming = !over && days <= CRAM_DAYS;
@@ -133,6 +141,19 @@ export default function TestPage() {
 
       {mode.kind === "plan" && (
         <>
+          {!over && !sets.length && (
+            <Materials
+              heading="Start with what's on it"
+              sets={[]}
+              primary
+              onBring={(b) => createFromMaterial(b, exam.courseId || null, { goal: "cram", examId: exam.id, unitId: units.length === 1 ? units[0].id : undefined })}
+              bringLabel="Add and write questions"
+              write={course && bare.length && bare.length <= MAX_WRITE ? { title: "Have it written", about: `Mullwell researches ${bare.length === 1 ? bare[0].name : `these ${bare.length} units`} on the web and writes questions to practice with.`, label: bare.length === 1 ? "Write this unit" : `Write ${bare.length} units`, onWrite: () => bare.forEach((u) => writeUnit(course, u, exam.id)) } : null}
+            />
+          )}
+          {/* Nothing below means anything until there's something to study. */}
+          {sets.length > 0 && (
+          <>
           {cramming && <CramPlan now={now} testAt={testAt} questions={items.length} primary onStart={(m) => startCram(pickCram(items, cards, last, testAt, cramSize(m)), m)} />}
           <Readiness counts={r} sets={sets} items={items} attempts={attempts} />
 
@@ -185,10 +206,12 @@ export default function TestPage() {
 
           {!over && !cramming && <CramPlan now={now} testAt={testAt} questions={items.length} primary={false} onStart={(m) => startCram(pickCram(items, cards, last, testAt, cramSize(m)), m)} />}
           {!over && <LastLook sets={sets} items={items} testAt={testAt} onCite={cite} />}
+          </>
+          )}
 
           <section className="stack">
             <div className="spread">
-              <h2 className="label">Covers</h2>
+              <h2 className="label">{units.length && !editing ? "Covers" : "Test details"}</h2>
               <button className="btn btn-ghost btn-sm" onClick={() => setEditing((e) => !e)}>{editing ? "Done" : "Edit"}</button>
             </div>
             {editing ? (
@@ -208,9 +231,22 @@ export default function TestPage() {
                 <div><button className="btn btn-sm btn-danger" onClick={() => void remove()}>Delete test</button></div>
               </div>
             ) : (
-              <div className="row">{sets.map((s) => <Link key={s.id} href={`/set/${s.id}`} className="pill" style={{ textDecoration: "none" }}>{s.title}</Link>)}</div>
+              course && units.length > 0 && (
+                <ul className="rows">
+                  {units.map((u) => (
+                    <li key={u.id} className="row-item">
+                      <Link href={`/class/${course.id}/unit/${u.id}`} className="row-text"><span className="row-title">{u.name}</span></Link>
+                      {!over && bare.includes(u) ? <button type="button" className="btn btn-sm" aria-label={`Write ${u.name}`} onClick={() => writeUnit(course, u, exam.id)}>Write it for me</button> : <span className="small muted">Has material</span>}
+                    </li>
+                  ))}
+                </ul>
+              )
             )}
           </section>
+
+          {sets.length > 0 && (
+            <Materials sets={sets} onBring={(b) => createFromMaterial(b, exam.courseId || null, { goal: "cram", examId: exam.id, unitId: units.length === 1 ? units[0].id : undefined })} bringLabel="Add and write questions" />
+          )}
         </>
       )}
     </main>

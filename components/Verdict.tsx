@@ -1,4 +1,5 @@
 "use client";
+import { MathText } from "@/components/MathText";
 import { Icon, type IconName } from "./Icon";
 import type { Item, Verdict } from "@/lib/study/types";
 
@@ -30,7 +31,7 @@ export function SourceQuote({ item, label, onCite }: { item: Item; label: string
         )}{" "}
         {label}
       </span>
-      “{item.quote}”
+      “<MathText text={item.quote} />”
     </blockquote>
   );
 }

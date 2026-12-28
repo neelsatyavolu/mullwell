@@ -1,4 +1,5 @@
 "use client";
+import { MathText } from "@/components/MathText";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Rating } from "ts-fsrs";
@@ -158,10 +159,10 @@ export function ReviewDeck({ items, emptyText, onCite, next, mode = "review" }: 
       </div>
       {/* Tap anywhere on the card to reveal; the button below is the accessible way in. */}
       <div className="card flashcard fade-in" key={index} onClick={revealed ? undefined : () => setRevealed(true)} style={revealed ? { cursor: "default" } : undefined}>
-        <h2 className="question">{card.prompt}</h2>
+        <h2 className="question"><MathText text={card.prompt} /></h2>
         {card.kind === "mcq" && !revealed && (choicesShown ? (
           <ul className="muted small" style={{ margin: 0, paddingLeft: 18 }}>
-            {choiceOrder(card, seedFor(card.id, attemptCounts(library).get(card.id) ?? 0)).map((i) => <li key={i}>{card.choices?.[i]}</li>)}
+            {choiceOrder(card, seedFor(card.id, attemptCounts(library).get(card.id) ?? 0)).map((i) => <li key={i}><MathText text={card.choices?.[i] ?? ""} /></li>)}
           </ul>
         ) : (
           <div className="row">
@@ -172,7 +173,7 @@ export function ReviewDeck({ items, emptyText, onCite, next, mode = "review" }: 
         <section aria-live="polite">
           {revealed && (
             <div className="stack fade-in">
-              <p className="reading"><strong>{card.answer}</strong></p>
+              <p className="reading"><strong><MathText text={card.answer} /></strong></p>
               <SourceQuote item={card} label={label} onCite={onCite ? (n) => onCite(card.setId, n) : undefined} />
             </div>
           )}

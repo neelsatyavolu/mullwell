@@ -4,16 +4,21 @@ import { runObjects, runTask, AiError } from "./ai";
 import { getLibrary, updateSet } from "./store";
 import { batches, guessTitle, toSections } from "@/lib/study/chunk";
 import { newId } from "@/lib/study/ids";
+import { dropCitations } from "@/lib/study/markup";
+import { photoBatches } from "@/lib/study/photos";
 import { isDuplicate, passesCheck, toItem } from "@/lib/study/items";
 import { buildSteps, pickSetTitle } from "@/lib/study/lesson";
-import type { Familiarity, Item, LessonStep, Pace, Section, StudySet } from "@/lib/study/types";
+import type { Familiarity, Item, LessonStep, Section, StudySet } from "@/lib/study/types";
 
 // Background generation for a set. Jobs keep running when the student switches
 // tabs; pages watch their state with useJob().
 
 /** "prepare" turns a topic or photos into material before questions can be written. */
-export type JobKind = "questions" | "notes" | "prepare" | "podcast" | "map" | "sheet" | "lesson" | `teach:${string}` | `check:${string}`;
+export type JobKind = "questions" | "notes" | "prepare" | "podcast" | "map" | "sheet" | "lesson" | "brief" | `teach:${string}` | `check:${string}`;
 export type JobState = { running: boolean; error: string | null; needsConnect: boolean; status: string | null };
+
+/** A set's title until something better is known. */
+export const UNTITLED = "Untitled set";
 
 const IDLE: JobState = { running: false, error: null, needsConnect: false, status: null };
 const BATCH_QUESTIONS = 6;
@@ -41,7 +46,7 @@ export function useJob(setId: string, kind: JobKind): JobState {
   );
 }
 
-async function track(setId: string, kind: JobKind, work: (status: (s: string) => void) => Promise<void>) {
+export async function track(setId: string, kind: JobKind, work: (status: (s: string) => void) => Promise<void>) {
   const k = key(setId, kind);
   if (states.get(k)?.running) return;
   setState(k, { ...IDLE, running: true });
@@ -201,28 +206,52 @@ export function generateNotes(setId: string) {
 }
 
 /** For a topic-only set: research a primer on the web, then treat it as the set's material. */
-export function generatePrimer(setId: string, topic: string, level: "intro" | "exam", pace: Pace = "full") {
+export function generatePrimer(setId: string, level: "intro" | "exam") {
   return track(setId, "prepare", async (status) => {
+    const set = getLibrary().sets[setId];
+    if (!set) return;
     let text = "";
     const save = throttle(() => updateSet(setId, (s) => ({ ...s, notes: text })), SAVE_EVERY_MS);
-    const result = await runTask("primer", { topic, level, pace }, { onText: (_, all) => ((text = all), save.call()), onStatus: status });
+    const input = { topic: (set.topic ?? set.title).slice(0, 300), level, pace: set.pace ?? "full", context: set.context ?? "" };
+    const result = await runTask("primer", input, { onText: (_, all) => ((text = all), save.call()), onStatus: status });
     save.flush();
-    const sections = toSections(result.text);
+    const written = dropCitations(result.text);
+    const sections = toSections(written);
     if (!sections.length) throw new AiError("The primer came back empty. Try again.");
-    const heading = /^#\s+(.+)$/m.exec(result.text)?.[1]?.trim();
-    updateSet(setId, (s: StudySet) => ({ ...s, title: heading?.slice(0, 80) || s.title, sections, sources: result.sources, notes: result.text }));
+    const heading = /^#\s+(.+)$/m.exec(written)?.[1]?.trim();
+    updateSet(setId, (s: StudySet) => ({ ...s, title: (!s.titleEdited && heading?.slice(0, 80)) || s.title, sections, sources: result.sources, notes: written, origin: "web" }));
     beginStudy(setId);
   });
 }
 
-/** For photos of notes: transcribe them, streaming the text so the student sees progress, then plan the lesson. */
-export function transcribePhotos(setId: string, images: string[]) {
+/** Text from photos, a few at a time. `onText` hears everything read so far. */
+export async function readPhotos(images: string[], onText: (soFar: string) => void): Promise<string> {
+  let done = "";
+  for (const batch of photoBatches(images)) {
+    const before = done ? `${done}\n\n` : "";
+    const { text } = await runTask("transcribe", { images: batch }, { onText: (_, all) => onText(before + all) });
+    done = before + text;
+  }
+  return done.trim();
+}
+
+/** For photos, with any text that came along: transcribe them, streaming so the student sees progress, then start studying. */
+export function transcribePhotos(setId: string, images: string[], typed = "") {
   return track(setId, "prepare", async () => {
-    const save = (text: string) => updateSet(setId, (s) => ({ ...s, notes: text }));
-    const { text } = await runTask("transcribe", { images }, { onText: (_, all) => save(all) });
-    const sections = toSections(text);
-    if (!sections.length) throw new AiError("Couldn't read any text in those photos.");
-    updateSet(setId, (s) => ({ ...s, sections, notes: null, title: s.title === "Untitled set" ? guessTitle(text) : s.title }));
+    const whole = (read: string) => [typed.trim(), read].filter(Boolean).join("\n\n");
+    const keep = (text: string) => updateSet(setId, (s) => ({ ...s, sections: toSections(text), notes: null, title: s.title === UNTITLED ? guessTitle(text) : s.title }));
+    try {
+      const read = await readPhotos(images, (soFar) => updateSet(setId, (s) => ({ ...s, notes: whole(soFar) })));
+      if (!toSections(read).length) throw new AiError("Couldn't read any text in those photos.");
+      keep(whole(read));
+    } catch (err) {
+      // What they typed or attached as text is still worth studying.
+      if (typed.trim()) {
+        keep(typed);
+        beginStudy(setId);
+      }
+      throw typed.trim() && !(err instanceof AiError && err.needsConnect) ? new Error(`Your photos weren't read, so this is from your text only. Add them again under Source. (${err instanceof Error ? err.message : "Something went wrong."})`) : err;
+    }
     beginStudy(setId);
   });
 }

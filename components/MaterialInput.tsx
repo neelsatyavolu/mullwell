@@ -1,39 +1,39 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { Attach, type Brought } from "./Attach";
 import { Icon, type IconName } from "./Icon";
-import { createFromImages, createFromText, createFromTopic, MAX_MATERIAL_CHARS, type StudyOptions } from "@/lib/client/create";
-import { extractFiles } from "@/lib/client/extract";
+import { createFromMaterial, createFromTopic, type StudyOptions } from "@/lib/client/create";
 import { canTranscribe, startTranscribing } from "@/lib/client/speech";
 
-// The one place material comes in: pasted, a file or photos, a lecture, or
+// The one place material comes in: notes and files in any mix, a lecture, or
 // only a topic to look up. It hands over what it has; the page around it
 // decides what to do with it.
 
 export type Material =
-  | { kind: "text"; text: string; title?: string }
-  | { kind: "images"; images: string[]; title: string }
+  | ({ kind: "material" } & Brought)
   | { kind: "topic"; topic: string; level: "intro" | "exam" };
 
 /** Shorter than this there's nothing to write questions from. */
 export const MIN_MATERIAL = 80;
 
+/** Enough to study from, with every file read. */
+export const hasEnough = (b: Brought) => !b.busy && !b.tooLong && (b.images.length > 0 || b.text.trim().length >= MIN_MATERIAL);
+
 export function isUsable(m: Material | null): m is Material {
   if (!m) return false;
-  return m.kind === "text" ? m.text.trim().length >= MIN_MATERIAL : m.kind === "images" ? m.images.length > 0 : m.topic.trim().length >= 2;
+  return m.kind === "topic" ? m.topic.trim().length >= 2 : hasEnough(m);
 }
 
 /** Makes a set from the material and starts writing it. Returns its id. */
 export function createSet(m: Material, courseId: string | null, options: StudyOptions): string {
-  if (m.kind === "text") return createFromText(m.text, courseId, m.title, options);
-  if (m.kind === "images") return createFromImages(m.images, courseId, m.title, options);
+  if (m.kind === "material") return createFromMaterial(m, courseId, options);
   return createFromTopic(m.topic, courseId, m.level, options);
 }
 
-type Source = "topic" | "paste" | "file" | "lecture";
+type Source = "topic" | "notes" | "lecture";
 const SOURCES: Record<Source, { label: string; icon: IconName }> = {
   topic: { label: "Just a topic", icon: "spark" },
-  paste: { label: "Paste notes", icon: "notes" },
-  file: { label: "PDF or photos", icon: "picture" },
+  notes: { label: "My notes or files", icon: "notes" },
   lecture: { label: "Record", icon: "mic" },
 };
 
@@ -48,22 +48,18 @@ type Props = {
 export function MaterialInput({ sources, onChange, level, topicPlaceholder = "The Krebs cycle, supply and demand, trig derivatives…" }: Props) {
   const [source, setSource] = useState<Source>(sources[0]);
   const [topic, setTopic] = useState("");
-  const [text, setText] = useState("");
-  const [file, setFile] = useState<Material | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [heard, setHeard] = useState("");
+  const [brought, setBrought] = useState<Brought | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [over, setOver] = useState(false);
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState("");
   const stopRef = useRef<(() => void) | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
   // What's chosen now, for a file that finishes reading after the student moved on.
   const sourceRef = useRef<Source>(sources[0]);
   useEffect(() => () => stopRef.current?.(), []);
 
-  const lectureTitle = () => `Lecture ${new Date().toLocaleDateString()}`;
-  const typed = (value: string, from: Source): Material => ({ kind: "text", text: value, title: from === "lecture" ? lectureTitle() : undefined });
-  const materialOf = (s: Source): Material | null => (s === "topic" ? { kind: "topic", topic, level } : s === "file" ? file : text ? typed(text, s) : null);
+  const lecture = (text: string): Material => ({ kind: "material", text, images: [], busy: false, title: `Lecture ${new Date().toLocaleDateString()}` });
+  const materialOf = (s: Source): Material | null => (s === "topic" ? { kind: "topic", topic, level } : s === "lecture" ? (heard ? lecture(heard) : null) : brought && { kind: "material", ...brought });
 
   function choose(next: Source) {
     if (listening) stopListening();
@@ -73,30 +69,14 @@ export function MaterialInput({ sources, onChange, level, topicPlaceholder = "Th
     onChange(materialOf(next));
   }
 
-  function changeText(value: string) {
-    setText(value);
-    onChange(value ? typed(value, source) : null);
+  function changeHeard(value: string) {
+    setHeard(value);
+    onChange(value ? lecture(value) : null);
   }
 
-  async function readFiles(files: File[]) {
-    if (!files.length || busy) return;
-    setError(null);
-    setBusy(true);
-    setFile(null);
-    onChange(null);
-    try {
-      const got = await extractFiles(files);
-      if (got.kind === "text" && got.text.trim().length < MIN_MATERIAL) throw new Error("There's hardly any text in that file. If it's a scan, take photos of the pages instead.");
-      const material: Material = got.kind === "text" ? { kind: "text", text: got.text, title: got.title } : { kind: "images", images: got.images, title: got.title };
-      setFile(material);
-      if (sourceRef.current === "file") onChange(material);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't read that file.");
-    } finally {
-      setBusy(false);
-      // So choosing the same file again still counts as a change.
-      if (fileRef.current) fileRef.current.value = "";
-    }
+  function changeBrought(b: Brought) {
+    setBrought(b);
+    if (sourceRef.current === "notes") onChange({ kind: "material", ...b });
   }
 
   function stopListening() {
@@ -109,11 +89,11 @@ export function MaterialInput({ sources, onChange, level, topicPlaceholder = "Th
   function toggleLecture() {
     if (listening) return stopListening();
     setError(null);
-    const base = text ? `${text.trim()} ` : "";
+    const base = heard ? `${heard.trim()} ` : "";
     stopRef.current = startTranscribing(
-      (finalText, heard) => {
-        changeText(base + finalText);
-        setInterim(heard);
+      (finalText, partial) => {
+        changeHeard(base + finalText);
+        setInterim(partial);
       },
       (message) => {
         setError(message);
@@ -123,7 +103,8 @@ export function MaterialInput({ sources, onChange, level, topicPlaceholder = "Th
     setListening(true);
   }
 
-  const short = source !== "topic" && source !== "file" && text.trim().length > 0 && text.trim().length < MIN_MATERIAL;
+  const now = materialOf(source);
+  const short = now?.kind === "material" && !now.busy && !now.tooLong && now.text.trim().length > 0 && !isUsable(now);
   return (
     <div className="stack">
       {sources.length > 1 && (
@@ -141,30 +122,10 @@ export function MaterialInput({ sources, onChange, level, topicPlaceholder = "Th
         </div>
       )}
 
-      {source === "paste" && (
-        <textarea className="textarea" rows={7} maxLength={MAX_MATERIAL_CHARS} placeholder="Class notes, a reading, slide text or a study guide." value={text} onChange={(e) => changeText(e.target.value)} aria-label="Your notes" />
-      )}
-
-      {source === "file" && (
-        <div
-          className={`drop stack${over ? " is-over" : ""}`}
-          style={{ padding: 24, alignItems: "center", textAlign: "center", gap: 12 }}
-          onDragOver={(e) => (e.preventDefault(), setOver(true))}
-          onDragLeave={() => setOver(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setOver(false);
-            void readFiles([...e.dataTransfer.files]);
-          }}
-        >
-          <input ref={fileRef} type="file" hidden multiple accept="application/pdf,image/*,.txt,.md,.markdown,.tex,.csv" onChange={(e) => void readFiles([...(e.target.files ?? [])])} />
-          {file ? (
-            <p role="status"><strong>{file.kind === "topic" ? "" : file.title}</strong><br /><span className="small muted num">{file.kind === "text" ? `${file.text.length.toLocaleString()} characters` : file.kind === "images" ? `${file.images.length} ${file.images.length === 1 ? "photo" : "photos"}` : ""}</span></p>
-          ) : (
-            <p className="muted">Drop a PDF, a text file, or up to 6 photos of handwritten notes or slides.</p>
-          )}
-          <button type="button" className="btn" disabled={busy} onClick={() => fileRef.current?.click()}>{busy ? "Reading your file…" : file ? "Choose a different file" : "Choose files"}</button>
-          <p className="small muted">PDFs are read in your browser. Photos are read by your connected AI.</p>
+      {/* Stays mounted, so files keep reading while the student looks at another option. */}
+      {sources.includes("notes") && (
+        <div hidden={source !== "notes"}>
+          <Attach label="Your notes" placeholder="Paste or type class notes, a reading or a study guide, and add any files that go with it." rows={6} onChange={changeBrought} />
         </div>
       )}
 
@@ -172,10 +133,10 @@ export function MaterialInput({ sources, onChange, level, topicPlaceholder = "Th
         <div className="stack" style={{ gap: 12 }}>
           {!canTranscribe() && <p className="notice">This browser can&apos;t transcribe speech. Use Chrome, Edge or Safari, or paste a transcript.</p>}
           <div className="row">
-            <button type="button" className="btn" onClick={toggleLecture} disabled={!canTranscribe()}><Icon name="mic" />{listening ? "Stop listening" : text ? "Keep listening" : "Start listening"}</button>
+            <button type="button" className="btn" onClick={toggleLecture} disabled={!canTranscribe()}><Icon name="mic" />{listening ? "Stop listening" : heard ? "Keep listening" : "Start listening"}</button>
             <span className={`small muted${listening ? " pulse" : ""}`}>{listening ? "Listening. Keep this tab open." : "Transcribed by your browser. No audio is saved."}</span>
           </div>
-          <textarea className="textarea" rows={6} value={text + (interim ? ` ${interim}` : "")} onChange={(e) => changeText(e.target.value)} placeholder="The transcript appears here as the lecture goes. You can edit it." aria-label="Lecture transcript" />
+          <textarea className="textarea" rows={6} value={heard + (interim ? ` ${interim}` : "")} onChange={(e) => changeHeard(e.target.value)} placeholder="The transcript appears here as the lecture goes. You can edit it." aria-label="Lecture transcript" />
         </div>
       )}
 

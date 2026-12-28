@@ -1,4 +1,5 @@
 "use client";
+import { MathText } from "@/components/MathText";
 import { useEffect, useState } from "react";
 import { Rating } from "ts-fsrs";
 import { Icon } from "../Icon";
@@ -148,14 +149,14 @@ export function Gauge({ set, lesson }: { set: StudySet; lesson: Lesson }) {
         </div>
       </div>
       <article className="card stack fade-in" key={item.id}>
-        <h2 className="question">{item.prompt}</h2>
+        <h2 className="question"><MathText text={item.prompt} /></h2>
         {item.kind === "mcq" ? (
           <div className="choices">
             {order.map((i, pos) => {
               const state = result && result !== "unknown" ? (i === item.correct ? " is-right" : i === choice ? " is-wrong" : "") : "";
               return (
                 <button key={i} type="button" className={`choice${state}`} aria-pressed={choice === i} disabled={result !== null} onClick={() => setChoice(i)}>
-                  <span className="choice-key">{LETTERS[pos]}</span><span>{item.choices?.[i]}</span>
+                  <span className="choice-key">{LETTERS[pos]}</span><span><MathText text={item.choices?.[i] ?? ""} /></span>
                 </button>
               );
             })}
@@ -179,7 +180,7 @@ export function Gauge({ set, lesson }: { set: StudySet; lesson: Lesson }) {
               <p className="muted">{graderFailed ? "Couldn't check that one, so we'll teach it anyway." : "No problem. This is what the lesson is for."}</p>
             ) : (
               <VerdictStrip verdict={result}>
-                <p>{result === "right" ? (guessing ? "Right, though you were guessing, so we'll go over it." : "You know this one. We'll keep it to a quick recap.") : `The answer is “${item.answer}”. We'll cover it.`}</p>
+                <p>{result === "right" ? (guessing ? "Right, though you were guessing, so we'll go over it." : "You know this one. We'll keep it to a quick recap.") : <>The answer is “<MathText text={item.answer} />”. We&apos;ll cover it.</>}</p>
               </VerdictStrip>
             )}
             <div className="row" style={{ justifyContent: "flex-end" }}>

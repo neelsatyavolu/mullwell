@@ -10,13 +10,16 @@ Live at https://mullwell.xanom.co.
 - **Cram for a test.** Say when the test is. You get a plan for the hours left (with breaks and sleep), a drill that starts with what would cost you the most and brings back every miss, and a one-page last look.
 - **Review your notes.** Write what you remember first, see which ideas were there, practice only the gaps, or uncover your notes a part at a time.
 - **An honest level.** The well shows the share of a set you'd likely still know tomorrow. It drops as you forget. There are no points, streaks or lives.
-- **Classes, sets and tests.** Each class holds study sets (a lecture, a chapter, a topic) and upcoming tests.
+- **Classes and units.** Add a class and its units. For 41 AP courses the units, topics, exam weights and (where there is one) the exam date come filled in from College Board. Open a unit to study all of it or one topic.
+- **Assignments and projects.** Add the instructions as text, photos, PDF, Word or PowerPoint, in any mix. Mullwell pulls out the due date, the steps, what's easy to miss and what you need to know, then teaches you those ideas. The tutor guides; it won't write graded work.
+- **Your material, or written for you.** On a unit, a test or an assignment, add your own files or have the material researched and written. Tests can cover whole units, so anything you add to a unit later counts too.
+- **One dashboard.** Today shows everything coming up across classes. Open one class, unit, test or assignment to prepare for just that.
 - **Practice.** Questions (short answer, multiple choice, fill-in-the-blank) stream in while you work. Hints never give the answer, and an answer that needed one comes back sooner. You pick how sure you are, check your answer, and see the verdict next to the quote from your notes that supports it. Misses ask you to explain the idea back.
 - **Accuracy checks.** Every question must quote its source. Questions whose quote isn't in your material are dropped, and a second, independent model pass answers each question from the source before you can check it. Questions that fail are removed and counted on screen.
 - **Spaced review.** FSRS schedules every question. Confident misses and lucky guesses come back sooner. Review is today's session: due cards from all classes mixed together, plus a few new questions a day (both limits are in Settings).
 - **Test prep.** For each test: counts of what you recalled, what's shaky and what you haven't tried, a daily review plan built from what you'd likely forget by test day, and timed-style practice tests weighted toward your misses.
 - **Notes, tutor and extras.** Cited study notes (with math and tables), a tutor that guides with questions before giving answers, a two-voice audio recap read by the device, and a concept map. Extras are made only when asked.
-- **Inputs.** Pasted text, PDFs (read in the browser), up to 6 photos (transcribed by the model), live lecture transcription (browser speech recognition), and topic-only sets researched on the web and labelled "From the web".
+- **Inputs.** Pasted text, PDFs, Word and PowerPoint files (read in the browser), up to 12 photos or scanned pages (transcribed by the model), any of them together, live lecture transcription (browser speech recognition), and topic-only sets researched on the web and labelled "From the web".
 
 ## Run it
 
@@ -51,6 +54,7 @@ pnpm smoke       # opt-in live check of the prompts on a real ChatGPT account; s
 - `app/api/account/`, `app/api/sync/`: sign-up, sign-in and password reset, and syncing the library across devices.
 - `lib/account/`, `lib/db/`, `lib/mail/`, `lib/server/`: server only. Accounts and sessions, Postgres (PGlite locally) with last-write-wins sync records, reset emails through Resend, config and rate limits.
 - `lib/study/`: pure logic shared by both sides: chunking, quote matching, question validation, local grading, FSRS scheduling, test prep.
+- `lib/study/ap-courses.json`: AP courses from College Board's course pages, as of December 2026 with May 2027 exam dates. Update it each year. AP Business with Personal Finance has no units yet because College Board hadn't published its page.
 - `lib/client/`: browser-only. IndexedDB library and its sync queue, background generation jobs, file extraction, speech.
 - `e2e/`: browser tests. `screens.spec.ts` visits every screen at four widths in both themes, checks for overflow and accessibility problems, and leaves screenshots in `.e2e/shots`.
 - `DESIGN.md`: the visual system. `docs/LEARNING.md`: the research behind each study feature.

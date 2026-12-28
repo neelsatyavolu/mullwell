@@ -112,7 +112,7 @@ test("a lesson from pasted notes can be skipped into, and a failed plan retried"
   const { NOTES } = await import("./material");
   ai.fail.set("outline", "The model is busy. Try again in a minute.");
   await page.goto("/new?goal=learn");
-  await page.getByRole("button", { name: "Paste notes" }).click();
+  await page.getByRole("button", { name: "My notes or files" }).click();
   await page.getByLabel("Your notes").fill("too short");
   await expect(page.getByText(/A bit more, please/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Teach me" })).toBeDisabled();
@@ -129,7 +129,7 @@ test("the lesson still works when an explanation fails", async ({ page, ai }) =>
   const { NOTES } = await import("./material");
   ai.fail.set("teach", "Couldn't reach the model.");
   await page.goto("/new?goal=learn");
-  await page.getByRole("button", { name: "Paste notes" }).click();
+  await page.getByRole("button", { name: "My notes or files" }).click();
   await page.getByLabel("Your notes").fill(NOTES);
   await page.getByRole("button", { name: "Teach me" }).click();
   await page.getByRole("button", { name: "Skip it, teach me everything" }).click();
@@ -144,7 +144,7 @@ test("a plan that stops after one step is asked for again", async ({ page, ai })
   const { NOTES } = await import("./material");
   ai.shortPlans = 1;
   await page.goto("/new?goal=learn");
-  await page.getByRole("button", { name: "Paste notes" }).click();
+  await page.getByRole("button", { name: "My notes or files" }).click();
   await page.getByLabel("Your notes").fill(NOTES);
   await page.getByRole("button", { name: "Teach me" }).click();
   await page.getByRole("button", { name: "Start the quick check" }).click();

@@ -3,6 +3,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
+import { readableMath } from "@/lib/study/markup";
 
 // Notes and tutor replies. Citations like [§3] or [§3, §5] become chips that
 // jump to that passage of the source.
@@ -13,13 +14,16 @@ export function linkCitations(text: string): string {
   );
 }
 
+/** What has no place inside a button or a sentence. Everything else stays: formulas are drawn with many kinds of element. */
+const BLOCKS = ["a", "img", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "blockquote", "pre", "hr"];
+
 type Props = { text: string; onCite?: (section: number) => void; compact?: boolean; /** One line inside a button or a sentence: no blocks, no citations. */ inline?: boolean };
 
 export function Markdown({ text, onCite, compact, inline }: Props) {
   if (inline) {
     return (
-      <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]} allowedElements={["p", "strong", "em", "code", "span", "math", "semantics", "annotation"]} unwrapDisallowed components={{ p: ({ children }) => <>{children}</> }}>
-        {text.replace(/\s*\[(?:§\s?\d+\s*,?\s*)+\]/g, "")}
+      <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]} disallowedElements={BLOCKS} unwrapDisallowed components={{ p: ({ children }) => <>{children}</> }}>
+        {readableMath(text).replace(/\s*\[(?:§\s?\d+\s*,?\s*)+\]/g, "")}
       </ReactMarkdown>
     );
   }
@@ -47,7 +51,7 @@ export function Markdown({ text, onCite, compact, inline }: Props) {
           img: () => null,
         }}
       >
-        {linkCitations(text)}
+        {linkCitations(readableMath(text))}
       </ReactMarkdown>
     </div>
   );

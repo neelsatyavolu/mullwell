@@ -47,6 +47,19 @@ export type Course = {
   /** One of the palette hues in DESIGN.md. */
   hue: CourseHue;
   createdAt: number;
+  /** The AP course it came from (an id in ap-courses.json). */
+  ap?: string;
+  /** In teaching order. Classes from before units existed lack this. */
+  units?: Unit[];
+};
+
+/** A unit of a class. Sets, tests and assignments can belong to one. */
+export type Unit = {
+  id: string;
+  name: string;
+  topics?: string[];
+  /** Its share of the AP Exam, in words. */
+  weight?: string;
 };
 
 export const COURSE_HUES = ["sage", "sky", "clay", "plum", "sand", "slate"] as const;
@@ -60,8 +73,41 @@ export type Exam = {
   /** Local date as YYYY-MM-DD. */
   date: string;
   setIds: string[];
+  /** Units it covers. New material in one of them joins the test. */
+  unitIds?: string[];
   /** Local start time as HH:MM, when the student knows it. */
   time?: string;
+  createdAt: number;
+};
+
+export type AssignmentKind = "assignment" | "project";
+/** `mine` marks one the student added, which reading the sheet again never removes. */
+export type AssignmentStep = { id: string; text: string; done?: true; mine?: true };
+/** Something the student has to know to do an assignment, and why it's needed. */
+export type AssignmentIdea = { name: string; why: string };
+
+/** Homework or a project: what the teacher asked for, broken down, and the material for it. */
+export type Assignment = {
+  id: string;
+  courseId: string | null;
+  unitId?: string;
+  kind: AssignmentKind;
+  title: string;
+  /** Local due date as YYYY-MM-DD, and time as HH:MM. */
+  due?: string;
+  time?: string;
+  /** The teacher's instructions, as pasted or read from files. */
+  instructions: string;
+  /** What the instructions come down to, once read. */
+  summary?: string;
+  deliverable?: string;
+  steps: AssignmentStep[];
+  ideas: AssignmentIdea[];
+  /** Easy-to-miss requirements. */
+  watch: string[];
+  /** Study material for it. */
+  setIds: string[];
+  doneAt?: number;
   createdAt: number;
 };
 
@@ -139,6 +185,11 @@ export type Lesson = {
 export type StudySet = {
   id: string;
   courseId: string | null;
+  unitId?: string;
+  /** What it was written about, when the student asked for a topic instead of bringing material. */
+  topic?: string;
+  /** What that topic has to cover: the unit's topics, or what an assignment needs. */
+  context?: string;
   title: string;
   origin: Origin;
   createdAt: number;
