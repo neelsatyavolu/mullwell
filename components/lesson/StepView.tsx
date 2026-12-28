@@ -1,9 +1,12 @@
 "use client";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Icon } from "../Icon";
-import { QuestionCard, type Graded } from "../QuestionCard";
+import { QuestionCard } from "../QuestionCard";
+import { questionFocus, type TutorFocus } from "../TutorDrawer";
 import { BeatCard } from "./BeatCard";
+import { BeatHelp } from "./BeatHelp";
 import { saveStep, teachStep, useJob, writeCheckpoints, type Retry } from "@/lib/client/jobs";
+import type { Graded } from "@/lib/client/grading";
 import { lessonKey, readSession, writeSession } from "@/lib/client/session";
 import { recordAnswer } from "@/lib/client/store";
 import { parseBeats } from "@/lib/study/beats";
@@ -30,12 +33,12 @@ type Props = {
   next: LessonStep | null;
   onDone: () => void;
   onCite: (section: number) => void;
-  onAskTutor: (item: Item) => void;
+  onTutor: (focus: TutorFocus) => void;
   /** False while the Learn tab is hidden, so its answer hotkeys stay off. */
   active: boolean;
 };
 
-export function StepView({ set, step, index, total, next, onDone, onCite, onAskTutor, active }: Props) {
+export function StepView({ set, step, index, total, next, onDone, onCite, onTutor, active }: Props) {
   const teach = useJob(set.id, `teach:${step.id}`);
   const check = useJob(set.id, `check:${step.id}`);
   const [screen, setScreen] = useState<LessonScreen>(() => restoreScreen(readSession(lessonKey(set.id)), step) ?? { kind: "intro" });
@@ -43,6 +46,8 @@ export function StepView({ set, step, index, total, next, onDone, onCite, onAskT
   const [retry, setRetry] = useState<Retry | null>(null);
   // A graded checkpoint stays on screen until the student presses Next.
   const [shownId, setShownId] = useState<string | null>(null);
+  // Answers picked on "Take a guess" and "Your turn" cards, by round and beat. Never graded.
+  const [picks, setPicks] = useState<Record<string, number>>({});
   const started = useRef<string | null>(null);
   const beatRef = useRef<HTMLElement>(null);
 
@@ -59,6 +64,8 @@ export function StepView({ set, step, index, total, next, onDone, onCite, onAskT
   const beat = beats[beatIndex];
   const isLast = !writing && beatIndex >= beats.length - 1;
   const canContinue = Boolean(beats[beatIndex + 1] || beat);
+  const beatKey = `${round}-${beatIndex}`;
+  const unanswered = Boolean(beat?.quiz) && picks[beatKey] === undefined;
 
   function back() {
     if (screen.kind !== "beats") return;
@@ -116,7 +123,7 @@ export function StepView({ set, step, index, total, next, onDone, onCite, onAskT
   }, [reteach, teach.running, teach.error, set.id, step.id, retry]);
 
   function graded(item: Item, verdict: Parameters<typeof afterCheckpoint>[1], confidence: Parameters<typeof recordAnswer>[3], response: string, g: Graded) {
-    recordAnswer(set.id, item.id, verdict, confidence, { mode: "lesson", response, feedback: g.feedback, missing: g.missing, source: g.source });
+    recordAnswer(set.id, item.id, verdict, confidence, { mode: "lesson", response, feedback: g.feedback, missing: g.missing, source: g.source, hints: g.hints });
     setShownId(item.id);
     // An empty response is "I don't know"; say so, so the re-teach doesn't hunt for a misunderstanding.
     if (verdict !== "right") setRetry({ prompt: item.prompt, response: response || "(No answer: the student said they didn't know.)", answer: item.answer });
@@ -132,7 +139,7 @@ export function StepView({ set, step, index, total, next, onDone, onCite, onAskT
   const header = (
     <div className="step-head">
       <span className="step-eyebrow num">Step {index + 1} of {total}</span>
-      <span className="step-name">{step.title}</span>
+      <span className="step-eyebrow clamp-2" style={{ color: "var(--ink)", textAlign: "right" }}>{step.title}</span>
     </div>
   );
 
@@ -141,7 +148,7 @@ export function StepView({ set, step, index, total, next, onDone, onCite, onAskT
     return (
       <div className="step-screen fade-in">
         <div className="step-intro">
-          <span className="step-badge num">{index + 1}</span>
+          <span className="step-eyebrow num">Step {index + 1} of {total}</span>
           <h2 className="step-title">{step.title}</h2>
           {step.goal && <p className="step-goal">{step.goal}</p>}
           <div className="row" style={{ justifyContent: "center" }}>
@@ -177,7 +184,10 @@ export function StepView({ set, step, index, total, next, onDone, onCite, onAskT
         {screen.round > 0 && screen.index === 0 && <p className="step-note">Let&apos;s look at it another way.</p>}
         <section ref={beatRef} tabIndex={-1} className="beat-frame">
           {beat ? (
-            <div key={`${screen.round}-${screen.index}`} className="beat-enter"><BeatCard beat={beat} onCite={onCite} /></div>
+            <div key={beatKey} className="beat-enter stack">
+              <BeatCard beat={beat} onCite={onCite} pick={picks[beatKey] ?? null} onPick={(i) => setPicks((p) => ({ ...p, [beatKey]: i }))} />
+              {!beat.quiz && beat.kind !== "diagram" && <BeatHelp set={set} step={step} beat={beat} onCite={onCite} onTutor={onTutor} />}
+            </div>
           ) : teach.error && !writing ? (
             <div className="card stack">
               <p className="notice notice-bad">{teach.error}</p>
@@ -187,7 +197,7 @@ export function StepView({ set, step, index, total, next, onDone, onCite, onAskT
               </div>
             </div>
           ) : (
-            <div className="beat beat-loading" aria-busy>
+            <div className="beat" aria-busy>
               <div className="beat-head"><span className="beat-icon"><Icon name="spark" /></span><span className="beat-label pulse">{screen.round > 0 ? "Finding another way to explain it" : "Writing this part"}</span></div>
               <div className="skeleton" style={{ width: "90%", height: 16 }} />
               <div className="skeleton" style={{ width: "75%", height: 16 }} />
@@ -203,10 +213,10 @@ export function StepView({ set, step, index, total, next, onDone, onCite, onAskT
             {Array.from({ length: dots }, (_, i) => <span key={i} className={i === screen.index ? "is-on" : i < screen.index ? "is-past" : ""} />)}
           </div>
           {isLast ? (
-            <button className="btn btn-primary" onClick={forward}>Check yourself <Icon name="arrowRight" size={18} /></button>
+            <button className={`btn ${unanswered ? "" : "btn-primary"}`} onClick={forward}>{unanswered ? "Skip" : "Check yourself"} <Icon name="arrowRight" size={18} /></button>
           ) : (
-            <button className="btn btn-primary" disabled={!canContinue} onClick={forward}>
-              Continue <Icon name="arrowRight" size={18} />
+            <button className={`btn ${unanswered ? "" : "btn-primary"}`} disabled={!canContinue} onClick={forward}>
+              {unanswered ? "Skip" : "Continue"} <Icon name="arrowRight" size={18} />
             </button>
           )}
         </div>
@@ -218,10 +228,6 @@ export function StepView({ set, step, index, total, next, onDone, onCite, onAskT
   return (
     <div className="step-screen">
       {header}
-      <div className="step-check-intro">
-        <span className="beat-icon"><Icon name="flag" /></span>
-        <span>{step.tries > 0 && !shownId ? "Try this one." : "Quick check before you move on."}</span>
-      </div>
       {checkpoint ? (
         <QuestionCard
           key={checkpoint.id}
@@ -230,11 +236,11 @@ export function StepView({ set, step, index, total, next, onDone, onCite, onAskT
           onGraded={(v, c, r, g) => graded(checkpoint, v, c, r, g)}
           onNext={afterCheckpointNext}
           onCite={onCite}
-          onAskTutor={onAskTutor}
+          onAskTutor={(item) => onTutor(questionFocus(item))}
           active={active}
         />
       ) : check.running ? (
-        <div className="beat beat-loading" aria-busy>
+        <div className="beat" aria-busy>
           <div className="beat-head"><span className="beat-icon"><Icon name="spark" /></span><span className="beat-label pulse">Writing a checkpoint question</span></div>
           <div className="skeleton" style={{ width: "70%", height: 18 }} />
           <div className="skeleton" style={{ height: 52 }} />

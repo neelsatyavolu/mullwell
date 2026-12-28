@@ -60,8 +60,20 @@ export type Exam = {
   /** Local date as YYYY-MM-DD. */
   date: string;
   setIds: string[];
+  /** Local start time as HH:MM, when the student knows it. */
+  time?: string;
   createdAt: number;
 };
+
+/** What the student came to do with a set. It decides what gets written first and where the set opens. */
+export type StudyGoal = "learn" | "cram" | "review";
+/** "quick" plans a shorter lesson. */
+export type Pace = "quick" | "full";
+
+/** One idea in a free-recall check: did the student bring it up? */
+export type RecallPoint = { point: string; status: "got" | "partly" | "missed"; note: string; section: number | null };
+/** What the student could say from memory, compared with their material. */
+export type RecallResult = { points: RecallPoint[]; summary: string; followUp: string };
 
 /** How one question went in a practice test. */
 export type RunResult = {
@@ -120,6 +132,8 @@ export type Lesson = {
   /** Index of the step being taught. */
   current: number;
   createdAt: number;
+  /** When the student finished the mixed round at the end. Lessons from before it existed lack this. */
+  lockedAt?: number;
 };
 
 export type StudySet = {
@@ -142,10 +156,19 @@ export type StudySet = {
   notes: string | null;
   map: string | null;
   podcast: { host: "A" | "B"; line: string }[] | null;
+  /** Fields below came later; older sets lack them. */
+  goal?: StudyGoal;
+  pace?: Pace;
+  /** What the student said they already knew, in their own words. */
+  prior?: string;
+  /** A one-page last look before a test (Markdown). */
+  sheet?: string | null;
+  /** The latest free-recall check. */
+  recall?: RecallResult & { at: number };
 };
 
 /** Where an answer was given. */
-export type AttemptMode = "practice" | "review" | "test" | "gauge" | "lesson" | "explain";
+export type AttemptMode = "practice" | "review" | "test" | "gauge" | "lesson" | "explain" | "lock" | "cram";
 
 /** Who judged the answer: the local checker, the model grader, or the student. */
 export type AttemptSource = "local" | "model" | "self";
@@ -163,4 +186,6 @@ export type Attempt = {
   feedback?: string;
   missing?: string;
   source?: AttemptSource;
+  /** Hints shown before answering. */
+  hints?: number;
 };

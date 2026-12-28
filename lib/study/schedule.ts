@@ -24,8 +24,10 @@ function fromStored(card: StoredCard): Card {
  * A right answer you were only guessing at is not yet learned; a confident miss
  * needs to come back soon. `cap` limits the grade (a pretest never seeds Easy).
  */
-export function gradeFor(verdict: Verdict, confidence: Confidence, opts: { cap?: Grade } = {}): Grade {
-  return Math.min(baseGrade(verdict, confidence), opts.cap ?? Rating.Easy) as Grade;
+export function gradeFor(verdict: Verdict, confidence: Confidence, opts: { cap?: Grade; hints?: number } = {}): Grade {
+  // An answer that needed a hint wasn't recalled unaided, so it comes back soon.
+  const hinted = opts.hints ? Rating.Hard : Rating.Easy;
+  return Math.min(baseGrade(verdict, confidence), opts.cap ?? Rating.Easy, hinted) as Grade;
 }
 
 function baseGrade(verdict: Verdict, confidence: Confidence): Grade {

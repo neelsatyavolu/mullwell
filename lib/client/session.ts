@@ -31,3 +31,4 @@ export function clearSession(key: string) {
 export const testDraftKey = (examId: string) => `mw:test:${examId}`;
 export const lessonKey = (setId: string) => `mw:lesson:${setId}`;
 export const gaugeKey = (setId: string) => `mw:gauge:${setId}`;
+export const tutorKey = (setId: string) => `mw:tutor:${setId}`;

@@ -13,7 +13,16 @@ export function linkCitations(text: string): string {
   );
 }
 
-export function Markdown({ text, onCite, compact }: { text: string; onCite?: (section: number) => void; compact?: boolean }) {
+type Props = { text: string; onCite?: (section: number) => void; compact?: boolean; /** One line inside a button or a sentence: no blocks, no citations. */ inline?: boolean };
+
+export function Markdown({ text, onCite, compact, inline }: Props) {
+  if (inline) {
+    return (
+      <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]} allowedElements={["p", "strong", "em", "code", "span", "math", "semantics", "annotation"]} unwrapDisallowed components={{ p: ({ children }) => <>{children}</> }}>
+        {text.replace(/\s*\[(?:§\s?\d+\s*,?\s*)+\]/g, "")}
+      </ReactMarkdown>
+    );
+  }
   return (
     <div className={compact ? "md md-compact" : "md"}>
       <ReactMarkdown

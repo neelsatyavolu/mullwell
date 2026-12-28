@@ -162,7 +162,7 @@ function AccountSection() {
 
   return (
     <section className="stack">
-      <p className="label">Account</p>
+      <h2 className="label">Account</h2>
       <div className="card stack">
         <div className="spread">
           <div className="stack" style={{ gap: 2 }}>
@@ -230,7 +230,7 @@ function StudySection() {
   return (
     <section className="stack">
       <div className="stack" style={{ gap: 4 }}>
-        <p className="label">Study</p>
+        <h2 className="label">Study</h2>
         <p className="small muted">How much goes into Today&apos;s session. When more is due than fits, reviews come first.</p>
       </div>
       <div className="card row" style={{ alignItems: "flex-end", gap: 16 }}>
@@ -282,7 +282,7 @@ export default function Settings() {
       <AccountSection />
       <section className="stack">
         <div className="stack" style={{ gap: 4 }}>
-          <p className="label">AI</p>
+          <h2 className="label">AI</h2>
           <p className="small muted">Mullwell uses your own ChatGPT or Grok subscription. Its sign-in tokens are encrypted, kept only in this browser&apos;s cookies, tied to your Mullwell account, and never stored on our servers. Connect once per device.</p>
         </div>
         {(["codex", "grok"] as const).map((p) => (
@@ -292,7 +292,7 @@ export default function Settings() {
       <StudySection />
       <section className="stack">
         <div className="stack" style={{ gap: 4 }}>
-          <p className="label">Your data</p>
+          <h2 className="label">Your data</h2>
           <p className="small muted">Your classes, sets and review history are saved to your account and sync across devices. A copy stays in this browser so it opens fast and keeps working if your connection drops. You can also download a backup file.</p>
         </div>
         <div className="row">

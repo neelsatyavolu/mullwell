@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { advance, afterCheckpoint, buildSteps, familiarityFrom, needsReteach, pickSetTitle, progress } from "./lesson";
-import type { Lesson } from "./types";
+import { advance, afterCheckpoint, buildSteps, familiarityFrom, lockInItems, needsReteach, pickSetTitle, progress } from "./lesson";
+import type { Item, Lesson } from "./types";
 
 const sections = [
   { id: 1, title: "Glycolysis", text: "Glycolysis happens in the cytoplasm and splits glucose into two pyruvate molecules." },
@@ -73,5 +73,21 @@ describe("advance", () => {
     const done = advance({ ...lesson, steps: steps.map((s) => ({ ...s, status: "done" as const })) });
     expect(done.phase).toBe("done");
     expect(progress({ ...lesson, steps: [{ ...steps[0], status: "done" }, { ...steps[1], status: "review" }, steps[2]] })).toEqual({ done: 1, review: 1, total: 3 });
+  });
+});
+
+describe("lockInItems", () => {
+  const item = (id: string, section: number, status: Item["status"] = "ok"): Item => ({ id, kind: "short", prompt: id, answer: "a", quote: "q", section, explain: "", concept: "", status });
+  const step = (id: string, section: number, checkpointIds: string[]) => ({ id, title: id, goal: "", sections: [section], probeId: null, familiarity: null, explanations: [], checkpointIds, tries: 0, status: "done" as const });
+  const lesson: Lesson = { phase: "done", current: 0, createdAt: 0, steps: [step("s1", 1, ["a1", "a2"]), step("s2", 2, ["b1", "b2"])] };
+  it("mixes the steps, unanswered questions first, and leaves out unchecked ones", () => {
+    const items = [item("a1", 1), item("a2", 1), item("b1", 2), item("b2", 2, "dropped"), item("b3", 2)];
+    expect(lockInItems({ items, lesson }, new Set(["a1", "b1"])).map((i) => i.id)).toEqual(["a2", "b3", "a1", "b1"]);
+  });
+  it("never asks one question twice when steps share a passage, and is empty without a lesson", () => {
+    const shared: Lesson = { ...lesson, steps: [step("s1", 1, []), step("s2", 1, [])] };
+    const ids = lockInItems({ items: [item("x", 1), item("y", 1), item("z", 1)], lesson: shared }, new Set()).map((i) => i.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(lockInItems({ items: [item("x", 1)] }, new Set())).toEqual([]);
   });
 });

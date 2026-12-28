@@ -1,65 +1,29 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { editQuestionAnswer, reportQuestion, restoreQuestion } from "./FixQuestion";
-import { runTask } from "@/lib/client/ai";
+import { Frog, type FrogMood } from "./Frog";
+import { Hints, type HintsHandle } from "./Hints";
+import { SourceQuote, VERDICT_TEXT, VerdictStrip } from "./Verdict";
+import { gradeResponse, gradeWithModel, type Graded } from "@/lib/client/grading";
 import { attemptCounts } from "@/lib/client/derived";
 import { getLibrary } from "@/lib/client/store";
-import { firstObject } from "@/lib/study/ndjson";
-import { gradeLocally } from "@/lib/study/grade";
 import { keyToAction, type KeyTarget } from "@/lib/study/keys";
 import { choiceOrder, seedFor } from "@/lib/study/shuffle";
-import type { AttemptSource, Confidence, Item, Verdict } from "@/lib/study/types";
+import type { Confidence, Item, Verdict } from "@/lib/study/types";
 
 // One practice question: answer, say how sure you are, check, then see the
 // verdict next to the quote from your own material. Misses get an
-// "explain it back" step. The whole round works from the keyboard.
+// "explain it back" step. Hints are one press away and never give the answer. The whole round works from the keyboard.
 // Multiple-choice options are shuffled each time a question is shown, so the
 // student learns the idea rather than its letter. After grading, the student
 // can overrule an unfair grade, report a broken question or fix a short answer.
-
-export type Graded = { verdict: Verdict; feedback: string; missing: string; source?: AttemptSource };
 
 export const CONFIDENCE: { id: Confidence; label: string }[] = [
   { id: "guess", label: "Guessing" },
   { id: "unsure", label: "Unsure" },
   { id: "sure", label: "Sure" },
 ];
-export const VERDICT_TEXT: Record<Verdict, string> = { right: "Right", partly: "Partly right", wrong: "Not quite" };
-const VERDICTS = new Set<Verdict>(["right", "partly", "wrong"]);
 const LETTERS = "ABCDEF";
-
-export async function gradeWithModel(item: Item, response: string, mode: "answer" | "explain"): Promise<Graded | null> {
-  const { text } = await runTask("grade", { mode, prompt: item.prompt, answer: item.answer, quote: item.quote, response });
-  const obj = firstObject(text);
-  if (!obj || !VERDICTS.has(obj.verdict as Verdict)) return null;
-  return { verdict: obj.verdict as Verdict, feedback: String(obj.feedback ?? ""), missing: String(obj.missing ?? ""), source: "model" };
-}
-
-/** Grades locally when possible, else asks the model. Null when the model grader failed. */
-export async function gradeResponse(item: Item, response: string | number): Promise<Graded | null> {
-  const local = gradeLocally(item, response);
-  if (local) {
-    const feedback = local === "right" ? "" : `The answer is “${item.answer}”.`;
-    return { verdict: local, feedback, missing: "", source: "local" };
-  }
-  return gradeWithModel(item, String(response), "answer");
-}
-
-export function SourceQuote({ item, label, onCite }: { item: Item; label: string; onCite?: (section: number) => void }) {
-  return (
-    <blockquote className="quote">
-      <span className="quote-label">
-        {onCite ? (
-          <button type="button" className="cite" onClick={() => onCite(item.section)}>§{item.section}</button>
-        ) : (
-          <span className="cite">§{item.section}</span>
-        )}{" "}
-        {label}
-      </span>
-      “{item.quote}”
-    </blockquote>
-  );
-}
 
 /** Where a key press landed, for the keyboard flow. A selected choice or pill counts as the page, so Enter checks from it. */
 function keyTarget(el: HTMLElement): KeyTarget {
@@ -67,19 +31,6 @@ function keyTarget(el: HTMLElement): KeyTarget {
   if (el.tagName === "TEXTAREA") return "textarea";
   if (["BUTTON", "A", "SELECT"].includes(el.tagName) && el.getAttribute("aria-pressed") !== "true") return "button";
   return "page";
-}
-
-export function VerdictStrip({ verdict, children }: { verdict: Verdict; children?: React.ReactNode }) {
-  const icon = verdict === "right" ? "✓" : verdict === "partly" ? "≈" : "✕";
-  return (
-    <div className={`verdict verdict-${verdict} fade-in`} role="status">
-      <span aria-hidden className="verdict-icon">{icon}</span>
-      <div className="stack" style={{ gap: 4 }}>
-        <strong>{VERDICT_TEXT[verdict]}</strong>
-        {children}
-      </div>
-    </div>
-  );
 }
 
 type Props = {
@@ -113,6 +64,8 @@ export function QuestionCard({ item, sourceLabel, onGraded, onNext, onCite, onAs
   const [overruled, setOverruled] = useState(false);
   const [reported, setReported] = useState(false);
   const [answerSaved, setAnswerSaved] = useState(false);
+  const [hints, setHints] = useState<string[]>([]);
+  const hintsRef = useRef<HintsHandle>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const answerRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   // Choice buttons by display position, and pills by confidence, so focus can follow a key press.
@@ -154,16 +107,20 @@ export function QuestionCard({ item, sourceLabel, onGraded, onNext, onCite, onAs
         setConfidence(action.confidence);
         pillEls.current[action.confidence]?.focus({ preventScroll: true });
       } else if (action.type === "check") void check();
+      else if (action.type === "hint") hintsRef.current?.ask();
       else onNext();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  function finish(graded: Graded, conf: Confidence = confidence ?? "unsure", answer?: string) {
+  const current = item.kind === "mcq" ? (item.choices?.[choice ?? -1] ?? "") : response;
+
+  function finish(result: Graded, conf: Confidence = confidence ?? "unsure", answer: string = current) {
+    const graded = { ...result, hints: hints.length };
     setResult(graded);
     setPhase("graded");
-    onGraded(graded.verdict, conf, answer ?? (item.kind === "mcq" ? (item.choices?.[choice ?? -1] ?? "") : response), graded);
+    onGraded(graded.verdict, conf, answer, graded);
   }
 
   /** Shows the answer straight away and logs a miss, so the question comes back soon. No model call. */
@@ -215,11 +172,14 @@ export function QuestionCard({ item, sourceLabel, onGraded, onNext, onCite, onAs
     if (setId && (await editQuestionAnswer(setId, item))) setAnswerSaved(true);
   }
 
+  const mood: FrogMood = !verdict ? "think" : verdict === "right" ? "happy" : verdict === "wrong" ? "oops" : "calm";
   return (
     <article className="card stack fade-in">
-      <div className="row small faint">
-        <span className="chip">{item.kind === "mcq" ? "Multiple choice" : item.kind === "cloze" ? "Fill the blank" : "Short answer"}</span>
-        {item.concept && <span>{item.concept}</span>}
+      <div className="row small muted" style={{ flexWrap: "nowrap" }}>
+        <span className="chip" style={{ flex: "none" }}>{item.kind === "mcq" ? "Multiple choice" : item.kind === "cloze" ? "Fill the blank" : "Short answer"}</span>
+        {/* The idea's name can give the answer away, so it waits until after. */}
+        {done && item.concept && <span className="clamp-2">{item.concept}</span>}
+        <span className="q-frog"><Frog mood={mood} size={58} /></span>
       </div>
       <h2 className="question">{item.prompt}</h2>
 
@@ -256,6 +216,10 @@ export function QuestionCard({ item, sourceLabel, onGraded, onNext, onCite, onAs
           placeholder="Answer in your own words. A sentence or two is enough."
           aria-label="Your answer"
         />
+      )}
+
+      {(phase === "answering" || hints.length > 0) && (
+        <Hints ref={hintsRef} item={item} attempt={current} hints={hints} onHint={(h) => setHints((x) => [...x, h])} disabled={phase !== "answering"} />
       )}
 
       {phase === "answering" || phase === "grading" ? (
@@ -302,7 +266,8 @@ export function QuestionCard({ item, sourceLabel, onGraded, onNext, onCite, onAs
           <VerdictStrip key={verdict} verdict={verdict}>
             {overruled ? <p>Counted as right.</p> : <>
               {result.verdict === "wrong" && confidence === "sure" && <p>You were sure about this one. Read the quote closely; confident mistakes are the easiest to fix once you see why.</p>}
-              {gaveUp ? <p>Not yet. Here&apos;s what your notes say.</p> : result.feedback && <p>{result.feedback}</p>}
+              {gaveUp ? <p>Not yet. Here&apos;s what your material says.</p> : result.feedback && <p>{result.feedback}</p>}
+              {result.verdict === "right" && hints.length > 0 && <p>You had a hint, so this one comes back later without it.</p>}
             </>}
           </VerdictStrip>
           {item.kind !== "mcq" && verdict !== "right" && (
@@ -368,7 +333,7 @@ function KeyHint({ kind, choices }: { kind: Item["kind"]; choices: number }) {
       ) : (
         <><span className="kbd">Tab</span> then {sure}</>
       )}{" "}
-      · <span className="kbd">Enter</span> check
+      · <span className="kbd">H</span> hint · <span className="kbd">Enter</span> check
     </p>
   );
 }

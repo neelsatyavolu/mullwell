@@ -1,0 +1,74 @@
+/* The well, the frog and the three doors (DESIGN.md: Components). */
+
+.well { position: relative; overflow: hidden; border-radius: 26px; background-color: var(--well);
+  background-image: linear-gradient(color-mix(in srgb, var(--surface) 38%, transparent) 2px, transparent 2px), linear-gradient(90deg, color-mix(in srgb, var(--surface) 38%, transparent) 2px, transparent 2px);
+  background-size: 28px 28px; background-position: center top; }
+.well-water { position: absolute; inset: 0; transform: translateY(calc((1 - var(--level)) * 100%)); transition: transform 900ms cubic-bezier(0.3, 1.1, 0.4, 1); }
+.well-body { position: absolute; inset: 0 0 -60px; background: linear-gradient(color-mix(in srgb, var(--water) 88%, transparent), var(--water-deep)); }
+.well-wave { position: absolute; left: 0; bottom: calc(100% - 1px); width: 200%; height: 12px; color: color-mix(in srgb, var(--water) 88%, transparent); animation: wave 7s linear infinite; }
+@keyframes wave { to { transform: translateX(-50%); } }
+.well-frog { position: absolute; left: 50%; bottom: calc(100% - 16px); transform: translateX(-50%); }
+.well-ticks { position: absolute; right: 0; top: 0; bottom: 0; width: 18px; background: repeating-linear-gradient(to top, transparent 0 calc(10% - 2px), color-mix(in srgb, var(--ink) 35%, transparent) calc(10% - 2px) 10%); -webkit-mask-image: linear-gradient(90deg, transparent 4px, #000 4px); mask-image: linear-gradient(90deg, transparent 4px, #000 4px); }
+.well-sm { width: 52px; height: 64px; flex: none; border-radius: 14px; background-size: 13px 13px; border-bottom: none; }
+.well-sm .well-wave { height: 5px; }
+.well-sm .well-frog { bottom: calc(100% - 7px); }
+.well-rim { box-shadow: inset 0 5px 0 var(--hue, var(--accent)); }
+
+.frog { display: block; overflow: visible; }
+.frog-bob { animation: bob 3.6s ease-in-out infinite; transform-origin: 50% 80%; }
+@keyframes bob { 50% { transform: translateY(3px) rotate(-1.5deg); } }
+.frog-happy { animation: hop 620ms cubic-bezier(0.3, 0.8, 0.4, 1) both; }
+@keyframes hop { 0% { transform: translateY(0) scale(1, 1); } 18% { transform: translateY(4px) scale(1.08, 0.88); } 48% { transform: translateY(-22px) scale(0.96, 1.06); } 80% { transform: translateY(2px) scale(1.05, 0.94); } 100% { transform: none; } }
+.frog-oops { animation: sink 700ms var(--ease) both; }
+@keyframes sink { from { transform: none; } to { transform: translateY(7px); } }
+.frog-lids { animation: blink 5.2s infinite; transform-origin: 50% 24%; }
+@keyframes blink { 0%, 95%, 100% { transform: scaleY(0); } 97.5% { transform: scaleY(1); } }
+
+/* Today */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 340px); gap: 32px; align-items: stretch; }
+.hero-copy { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 18px; padding: 20px 0; }
+.hero-well { min-height: 300px; }
+.hero-level { position: absolute; left: 18px; top: 16px; font-family: var(--font-ui), sans-serif; line-height: 1.1; }
+.hero-level strong { display: block; font-size: 40px; font-weight: 800; letter-spacing: -0.03em; }
+.hero-level span { font-size: 15px; font-weight: 600; }
+@media (max-width: 760px) { .hero { grid-template-columns: 1fr; gap: 12px; } .hero-well { min-height: 190px; } .hero-copy { padding: 4px 0 8px; } }
+
+.doors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.door { display: flex; flex-direction: column; gap: 6px; padding: 22px 22px 24px; color: var(--ink); }
+.door-icon { width: 48px; height: 48px; border-radius: 16px; display: grid; place-items: center; background: var(--accent-soft); color: var(--ink); margin-bottom: 8px; }
+.door-title { font-family: var(--font-ui), sans-serif; font-size: 22px; line-height: 27px; font-weight: 700; letter-spacing: -0.01em; }
+@media (max-width: 760px) { .doors { grid-template-columns: 1fr; gap: 12px; } .door { display: grid; grid-template-columns: 48px 1fr; column-gap: 14px; row-gap: 2px; padding: 16px; } .door-icon { grid-row: 1 / span 2; margin: 0; align-self: center; } .door-title { font-size: 19px; line-height: 24px; } }
+
+.set-row { display: flex; gap: 16px; align-items: center; padding: 16px; }
+.set-row-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.set-row-title { font-family: var(--font-ui), sans-serif; font-size: 18px; line-height: 23px; font-weight: 600; }
+
+/* A session's before and after. */
+.finish { display: grid; grid-template-columns: minmax(150px, 220px) 1fr; gap: 28px; align-items: center; }
+.finish-well { height: 260px; }
+.finish-copy { display: flex; flex-direction: column; gap: 14px; align-items: flex-start; min-width: 0; }
+@media (max-width: 640px) { .finish { grid-template-columns: 1fr; gap: 18px; } .finish-well { height: 170px; } }
+
+/* Tutor drawer */
+.btn-tutor { margin-left: auto; flex: none; padding: 0 18px 0 8px; border-radius: 999px; min-height: 50px; }
+@media (max-width: 640px) { .btn-tutor { padding: 0; width: 50px; } .btn-tutor > span { display: none; } }
+.tutor { position: fixed; z-index: 30; top: 0; right: 0; bottom: 0; width: min(420px, 100%); background: var(--surface); display: flex; flex-direction: column; border-left: 2px solid var(--line); animation: drawer 240ms var(--ease) both; }
+@keyframes drawer { from { transform: translateX(40px); opacity: 0; } }
+.tutor-head { display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 18px; border-bottom: 2px solid var(--line); }
+.tutor-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 18px; display: flex; flex-direction: column; gap: 16px; }
+.tutor-foot { padding: 12px 14px calc(14px + env(safe-area-inset-bottom)); border-top: 2px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+.composer { display: flex; gap: 8px; align-items: flex-end; }
+.composer .textarea { min-height: 50px; max-height: 160px; background: var(--surface-2); }
+.bubble-user { align-self: flex-end; background: var(--accent-soft); padding: 10px 16px; border-radius: 18px 18px 4px 18px; max-width: 88%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bubble-ai { align-self: stretch; min-width: 0; }
+/* On wide screens the page makes room instead of being covered. */
+@media (min-width: 1100px) { body:has(.tutor) { padding-right: 420px; } }
+@media (max-width: 640px) { .tutor { top: auto; height: min(78dvh, 640px); width: 100%; border-left: none; border-top: 2px solid var(--line); border-radius: 24px 24px 0 0; animation-name: sheet-up; } }
+@keyframes sheet-up { from { transform: translateY(60px); opacity: 0; } }
+
+/* Sign-in pages: the form beside a half-full well. */
+.auth { display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: 48px; align-items: stretch; padding-top: 40px; }
+.auth-form { justify-content: center; }
+.auth-well { min-height: 480px; }
+.auth-well .well-frog { bottom: calc(100% - 22px); }
+@media (max-width: 860px) { .auth { grid-template-columns: minmax(0, 440px); justify-content: center; gap: 24px; padding-top: 16px; } .auth-well { min-height: 0; height: 150px; order: -1; } .auth-well .frog { width: 92px; height: 67px; } }

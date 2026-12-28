@@ -2,21 +2,18 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { CreateCard } from "@/components/CreateCard";
 import { confirmDialog } from "@/components/Dialog";
+import { Icon } from "@/components/Icon";
 import { InlineRename } from "@/components/InlineRename";
+import { Doors } from "@/components/Doors";
 import { ExamRow, SetRow } from "@/components/Library";
 import { WritingPlaceholder } from "@/components/Practice";
+import { dayPlus } from "@/lib/client/dates";
 import { setStats } from "@/lib/client/derived";
 import { deleteCourse, saveCourse, saveExam, useLibrary } from "@/lib/client/store";
 import { daysUntil } from "@/lib/study/exam";
 import { newId } from "@/lib/study/ids";
 import { COURSE_HUES } from "@/lib/study/types";
-
-function todayPlus(days: number) {
-  const d = new Date(Date.now() + days * 86_400_000);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
 
 export default function ClassPage() {
   const { id } = useParams<{ id: string }>();
@@ -25,7 +22,8 @@ export default function ClassPage() {
   const course = library.courses[id];
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
-  const [date, setDate] = useState(todayPlus(7));
+  const [date, setDate] = useState(() => dayPlus(7));
+  const [time, setTime] = useState("");
   const [picked, setPicked] = useState<string[] | null>(null);
   const [renaming, setRenaming] = useState(false);
   const renameButton = useRef<HTMLButtonElement>(null);
@@ -61,7 +59,7 @@ export default function ClassPage() {
   function addExam(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim() || !date) return;
-    const exam = { id: newId("t"), courseId: id, name: name.trim().slice(0, 80), date, setIds: chosen, createdAt: Date.now() };
+    const exam = { id: newId("t"), courseId: id, name: name.trim().slice(0, 80), date, time: time || undefined, setIds: chosen, createdAt: Date.now() };
     saveExam(exam);
     router.push(`/test/${exam.id}`);
   }
@@ -76,30 +74,33 @@ export default function ClassPage() {
         )}
         <div className="row small">
           {COURSE_HUES.map((h) => (
-            <button key={h} type="button" className={`hue-${h}`} aria-label={`Color ${h}`} aria-pressed={course.hue === h} onClick={() => saveCourse({ ...course, hue: h })}
-              style={{ width: 18, height: 18, borderRadius: 999, background: "var(--hue)", border: course.hue === h ? "2px solid var(--ink)" : "2px solid transparent", cursor: "pointer" }} />
+            <button key={h} type="button" aria-label={`Color ${h}`} aria-pressed={course.hue === h} onClick={() => saveCourse({ ...course, hue: h })}
+              className={`swatch hue-${h}`} />
           ))}
-          <button ref={renameButton} className="btn btn-sm btn-ghost" onClick={() => setRenaming(true)}>Rename</button>
-          <button className="btn btn-sm btn-ghost btn-danger" onClick={() => void remove()}>Delete</button>
+          <div className="row" style={{ flexWrap: "nowrap" }}>
+            <button ref={renameButton} className="btn btn-sm btn-ghost" onClick={() => setRenaming(true)}>Rename</button>
+            <button className="btn btn-sm btn-ghost btn-danger" onClick={() => void remove()}>Delete</button>
+          </div>
         </div>
       </div>
 
       <section className="stack">
         <div className="spread">
-          <p className="label">Tests</p>
-          {!adding && <button className="btn" onClick={() => setAdding(true)}>Add a test</button>}
+          <h2 className="label">Tests</h2>
+          {!adding && <button className="btn btn-sm" onClick={() => setAdding(true)}><Icon name="plus" size={17} />Add a test</button>}
         </div>
         {adding && (
           <form className="card stack" onSubmit={addExam}>
             <div className="row" style={{ alignItems: "flex-end" }}>
               <label className="field" style={{ flex: "1 1 220px" }}><span>Name</span><input className="input" autoFocus placeholder="e.g. Unit 3 test" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
               <label className="field"><span>Date</span><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+              <label className="field"><span>Start time (optional)</span><input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
             </div>
             {sets.length > 0 && (
               <fieldset className="stack" style={{ border: "none", padding: 0, margin: 0, gap: 6 }}>
                 <legend className="small muted" style={{ marginBottom: 6 }}>What it covers</legend>
                 {sets.map((s) => (
-                  <label key={s.id} className="row small">
+                  <label key={s.id} className="check-row">
                     <input type="checkbox" checked={chosen.includes(s.id)} onChange={(e) => setPicked(e.target.checked ? [...chosen, s.id] : chosen.filter((x) => x !== s.id))} />
                     {s.title}
                   </label>
@@ -112,22 +113,25 @@ export default function ClassPage() {
             </div>
           </form>
         )}
-        {upcoming.length > 0 && <div className="stack" style={{ gap: 8 }}>{upcoming.map((e) => <ExamRow key={e.id} exam={e} />)}</div>}
+        {upcoming.length > 0 && <div className="grid">{upcoming.map((e) => <ExamRow key={e.id} exam={e} />)}</div>}
         {past.length > 0 && (
-          <div className="stack faint" style={{ gap: 8 }}>
-            <p className="label">Past</p>
-            {past.map((e) => <ExamRow key={e.id} exam={e} />)}
-          </div>
+          <details>
+            <summary className="muted" style={{ cursor: "pointer", minHeight: 44, lineHeight: "44px" }}>Past tests ({past.length})</summary>
+            <div className="grid" style={{ paddingTop: 8 }}>{past.map((e) => <ExamRow key={e.id} exam={e} />)}</div>
+          </details>
         )}
         {!exams.length && !adding && <p className="empty">Add a test and Mullwell plans your reviews up to the day.</p>}
       </section>
 
       <section className="stack">
-        <p className="label">Study sets</p>
-        {sets.length ? <div className="grid">{sets.map((s) => <SetRow key={s.id} set={s} stats={setStats(library, s.id)} />)}</div> : <p className="empty">No material yet. Add your first lecture, chapter or study guide below.</p>}
+        <h2 className="label">Study sets</h2>
+        {sets.length ? <div className="grid">{sets.map((s) => <SetRow key={s.id} set={s} stats={setStats(library, s.id)} />)}</div> : <p className="empty">No material yet. Start with one of these.</p>}
       </section>
 
-      <CreateCard courseId={course.id} />
+      <section className="stack">
+        <h2 className="label">Add to this class</h2>
+        <Doors courseId={course.id} />
+      </section>
     </main>
   );
 }

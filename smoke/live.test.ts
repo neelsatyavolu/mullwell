@@ -6,6 +6,8 @@ import { toSections } from "@/lib/study/chunk";
 import { isDuplicate, passesCheck, toItem } from "@/lib/study/items";
 import { buildSteps, pickSetTitle } from "@/lib/study/lesson";
 import { parseBeats } from "@/lib/study/beats";
+import { leaksAnswer } from "@/lib/study/hints";
+import { parseRecall, recallScore } from "@/lib/study/recall";
 import { createObjectParser, firstObject } from "@/lib/study/ndjson";
 import type { Item } from "@/lib/study/types";
 
@@ -105,8 +107,13 @@ it.skipIf(!tokens)("plans a lesson with gauge questions and teaches a step", asy
   console.info(`[smoke] teach: ${beats.length} beats in ${Date.now() - started} ms`);
   for (const b of beats) console.info(`  [${b.kind}] ${b.label} (${b.mermaid ? "diagram" : `${words(b.body)} words`}): ${(b.mermaid ?? b.body).replace(/\s+/g, " ").slice(0, 110)}`);
   expect(beats.length).toBeGreaterThanOrEqual(3);
+  // The lesson asks before it tells, and each question can be answered on the card.
+  const tries = beats.filter((b) => b.kind === "try");
+  console.info(`[smoke] try beats: ${tries.map((b) => b.quiz?.options.map((o) => `${o.right ? "*" : ""}${o.text}`).join(" / ") ?? "NO QUIZ").join(" || ")}`);
+  expect(tries.length).toBeGreaterThanOrEqual(1);
+  expect(tries.every((b) => b.quiz)).toBe(true);
   expect(beats.every((b) => b.kind !== "text")).toBe(true);
-  expect(beats.filter((b) => !b.mermaid).every((b) => words(b.body) <= 85)).toBe(true);
+  expect(beats.filter((b) => !b.mermaid).every((b) => b.kind === "try" || words(b.body) <= 85)).toBe(true);
 
   const again = await run("teach", {
     sections: stepSections, title: step.title, goal: step.goal, familiarity: "new",
@@ -116,4 +123,44 @@ it.skipIf(!tokens)("plans a lesson with gauge questions and teaches a step", asy
   console.info(`[smoke] reteach: ${retryBeats.map((b) => b.label).join(" | ")}`);
   console.info(`  first: ${retryBeats[0]?.body.replace(/\s+/g, " ").slice(0, 200)}`);
   expect(retryBeats[0]?.kind).toBe("wrong");
+}, 240_000);
+
+it.skipIf(!tokens)("hints without telling, rewords, compares a recall and writes a last look", async () => {
+  const sections = toSections(NOTES);
+  const item = { prompt: "What molecule is glucose split into during glycolysis?", answer: "pyruvate" };
+  const objects = (text: string) => {
+    const out: unknown[] = [];
+    const parser = createObjectParser((v) => out.push(v));
+    parser.push(text);
+    parser.flush();
+    return out;
+  };
+  const [first, reword, recall, blank, sheet, quick] = await Promise.all([
+    run("hint", { sections, ...item, attempt: "lactate?" }, "gpt-6-astra"),
+    run("reword", { sections, title: "Glycolysis", beat: "Glycolysis splits one glucose into two pyruvate, netting two ATP.", style: "simpler" }),
+    run("recall", { sections, topic: "Cellular respiration", response: "Glycolysis is in the cytoplasm and makes pyruvate. The Krebs cycle happens in the nucleus. I forget the rest." }),
+    run("recall", { sections, topic: "Cellular respiration", response: "I don't remember anything" }),
+    run("sheet", { sections, weak: ["What is the final electron acceptor?"] }),
+    run("outline", { sections, pace: "quick", prior: "I know glycolysis well" }),
+  ]);
+  const second = await run("hint", { sections, ...item, given: [first] }, "gpt-6-astra");
+  console.info(`[smoke] hint 1: ${first}\n[smoke] hint 2: ${second}\n[smoke] reword: ${reword}`);
+  expect(leaksAnswer(first, item)).toBe(false);
+  expect(leaksAnswer(second, item)).toBe(false);
+  expect(reword.length).toBeGreaterThan(30);
+
+  const result = parseRecall(objects(recall), sections);
+  for (const p of result?.points ?? []) console.info(`  ${p.status} §${p.section} ${p.point} | ${p.note}`);
+  console.info(`  ${result?.summary} | ${result?.followUp}`);
+  expect(new Set(result?.points.map((p) => p.status)).size).toBeGreaterThan(1);
+  const empty = parseRecall(objects(blank), sections);
+  expect(empty && recallScore(empty)).toBe(0);
+
+  console.info(`[smoke] sheet:\n${sheet}`);
+  expect(sheet).toMatch(/oxygen/i);
+  let n = 0;
+  const { steps } = buildSteps(objects(quick), sections, (p) => `${p}${++n}`);
+  console.info(`[smoke] quick outline: ${steps.map((s) => s.title).join(" | ")}`);
+  expect(steps.length).toBeGreaterThanOrEqual(2);
+  expect(steps.length).toBeLessThanOrEqual(4);
 }, 240_000);

@@ -5,6 +5,9 @@ import { useCallback, useEffect, useRef } from "react";
 // order, arrow keys and Home/End move between tabs. On narrow screens the
 // row scrolls; a fade on the right edge shows there's more.
 
+/** Width of the edge fade in globals.css (.is-overflowing). */
+const FADE = 40;
+
 export function TabList<T extends string>({ tabs, selected, onSelect, children }: { tabs: readonly T[]; selected: T; onSelect: (t: T) => void; children: (t: T) => React.ReactNode }) {
   const list = useRef<HTMLDivElement | null>(null);
 
@@ -30,7 +33,8 @@ export function TabList<T extends string>({ tabs, selected, onSelect, children }
     const a = tab.getBoundingClientRect();
     const b = el.getBoundingClientRect();
     if (a.left < b.left) el.scrollLeft += a.left - b.left;
-    else if (a.right > b.right) el.scrollLeft += a.right - b.right;
+    // Clear of the fade on the right edge too.
+    else if (a.right > b.right - FADE) el.scrollLeft += a.right - b.right + FADE;
   }, [selected]);
 
   function onKeyDown(e: React.KeyboardEvent) {

@@ -6,13 +6,13 @@ import { batches, guessTitle, toSections } from "@/lib/study/chunk";
 import { newId } from "@/lib/study/ids";
 import { isDuplicate, passesCheck, toItem } from "@/lib/study/items";
 import { buildSteps, pickSetTitle } from "@/lib/study/lesson";
-import type { Familiarity, Item, LessonStep, Section, StudySet } from "@/lib/study/types";
+import type { Familiarity, Item, LessonStep, Pace, Section, StudySet } from "@/lib/study/types";
 
 // Background generation for a set. Jobs keep running when the student switches
 // tabs; pages watch their state with useJob().
 
 /** "prepare" turns a topic or photos into material before questions can be written. */
-export type JobKind = "questions" | "notes" | "prepare" | "podcast" | "map" | "lesson" | `teach:${string}` | `check:${string}`;
+export type JobKind = "questions" | "notes" | "prepare" | "podcast" | "map" | "sheet" | "lesson" | `teach:${string}` | `check:${string}`;
 export type JobState = { running: boolean; error: string | null; needsConnect: boolean; status: string | null };
 
 const IDLE: JobState = { running: false, error: null, needsConnect: false, status: null };
@@ -151,6 +151,27 @@ export function generateQuestions(setId: string, level: "intro" | "exam" = "exam
   });
 }
 
+/** Batches written ahead for a set the student is cramming or reviewing, so there's enough to drill. */
+const MAX_STOCK_BATCHES = 4;
+
+/** Writes questions across the material (not just its start), a batch at a time, until every part has some. */
+export async function stockQuestions(setId: string) {
+  for (let n = 0; n < MAX_STOCK_BATCHES; n++) {
+    const set = getLibrary().sets[setId];
+    if (!set || set.nextBatch >= batches(set.sections).length) return;
+    await generateQuestions(setId);
+    // Stop rather than hammer a provider that just failed.
+    if (getLibrary().sets[setId]?.nextBatch === set.nextBatch) return;
+  }
+}
+
+/** What gets written once a set has material: a lesson to learn from, or questions to cram and review with. */
+export function beginStudy(setId: string) {
+  const goal = getLibrary().sets[setId]?.goal ?? "learn";
+  if (goal === "learn") void generateLesson(setId);
+  else void stockQuestions(setId);
+}
+
 const rerun = new Set<string>();
 
 /** Writes questions now, or right after the batch already being written. */
@@ -180,17 +201,17 @@ export function generateNotes(setId: string) {
 }
 
 /** For a topic-only set: research a primer on the web, then treat it as the set's material. */
-export function generatePrimer(setId: string, topic: string, level: "intro" | "exam") {
+export function generatePrimer(setId: string, topic: string, level: "intro" | "exam", pace: Pace = "full") {
   return track(setId, "prepare", async (status) => {
     let text = "";
     const save = throttle(() => updateSet(setId, (s) => ({ ...s, notes: text })), SAVE_EVERY_MS);
-    const result = await runTask("primer", { topic, level }, { onText: (_, all) => ((text = all), save.call()), onStatus: status });
+    const result = await runTask("primer", { topic, level, pace }, { onText: (_, all) => ((text = all), save.call()), onStatus: status });
     save.flush();
     const sections = toSections(result.text);
     if (!sections.length) throw new AiError("The primer came back empty. Try again.");
     const heading = /^#\s+(.+)$/m.exec(result.text)?.[1]?.trim();
     updateSet(setId, (s: StudySet) => ({ ...s, title: heading?.slice(0, 80) || s.title, sections, sources: result.sources, notes: result.text }));
-    void generateLesson(setId);
+    beginStudy(setId);
   });
 }
 
@@ -202,7 +223,7 @@ export function transcribePhotos(setId: string, images: string[]) {
     const sections = toSections(text);
     if (!sections.length) throw new AiError("Couldn't read any text in those photos.");
     updateSet(setId, (s) => ({ ...s, sections, notes: null, title: s.title === "Untitled set" ? guessTitle(text) : s.title }));
-    void generateLesson(setId);
+    beginStudy(setId);
   });
 }
 
@@ -218,6 +239,18 @@ export function generatePodcast(setId: string) {
       }
     });
     if (!lines.length) throw new AiError("The audio recap came back empty. Try again.");
+  });
+}
+
+/** The one-page last look, weighted to what the student is shakiest on. */
+export function generateSheet(setId: string, weak: string[]) {
+  return track(setId, "sheet", async () => {
+    const set = getLibrary().sets[setId];
+    if (!set) return;
+    // Saved only once it's whole, so a rewrite that fails keeps the old one.
+    const { text } = await runTask("sheet", { sections: contextSections(set.sections), weak: weak.slice(0, 30) });
+    if (!text.trim()) throw new AiError("The last-look sheet came back empty. Try again.");
+    updateSet(setId, (s) => ({ ...s, sheet: text }));
   });
 }
 
@@ -258,9 +291,15 @@ export function generateLesson(setId: string) {
     const set = getLibrary().sets[setId];
     if (!set?.sections.length) return;
     const material = contextSections(set.sections);
-    const raws: unknown[] = [];
-    await runObjects("outline", { sections: material }, (v) => raws.push(v));
-    const { steps, probes } = buildSteps(raws, material, newId);
+    const plan = async () => {
+      const raws: unknown[] = [];
+      await runObjects("outline", { sections: material, pace: set.pace ?? "full", prior: set.prior ?? "" }, (v) => raws.push(v));
+      return { raws, ...buildSteps(raws, material, newId) };
+    };
+    const first = await plan();
+    // Now and then the model stops after one step. Ask once more when there's enough here for several.
+    const again = first.steps.length < 2 && material.length > 1 ? await plan().catch(() => first) : first;
+    const { raws, steps, probes } = again.steps.length > first.steps.length ? again : first;
     if (!steps.length) throw new AiError("Couldn't plan a lesson from this material. Try again.");
     const title = pickSetTitle(raws);
     updateSet(setId, (s) => ({
@@ -285,7 +324,7 @@ export function teachStep(setId: string, stepId: string, retry?: Retry) {
   return track(setId, `teach:${stepId}`, async () => {
     const found = stepOf(setId, stepId);
     if (!found) return;
-    const { step, sections } = found;
+    const { set, step, sections } = found;
     const slot = step.explanations.length;
     const familiarity: Familiarity = step.familiarity ?? "new";
     let text = "";
@@ -293,7 +332,7 @@ export function teachStep(setId: string, stepId: string, retry?: Retry) {
     const previous = step.explanations.at(-1)?.slice(0, 6000) ?? "";
     await runTask(
       "teach",
-      { sections, title: step.title, goal: step.goal, familiarity, ...(retry ? { retry: { ...retry, previous } } : {}) },
+      { sections, title: step.title, goal: step.goal, familiarity, pace: set.pace ?? "full", prior: set.prior ?? "", ...(retry ? { retry: { ...retry, previous } } : {}) },
       { onText: (_, all) => ((text = all), save.call()) },
     );
     save.flush();

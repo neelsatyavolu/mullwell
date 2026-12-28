@@ -13,6 +13,7 @@
     "test:coverage": "vitest run --coverage",
     "typecheck": "next typegen && tsc --noEmit",
     "postinstall": "node -e \"require('fs').copyFileSync('node_modules/pdfjs-dist/build/pdf.worker.min.mjs','public/pdf.worker.min.mjs')\"",
+    "e2e": "next build && playwright test",
     "smoke": "vitest run --config vitest.smoke.config.mts"
   },
   "dependencies": {
@@ -36,7 +37,9 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@electric-sql/pglite": "^0.5.11",
+    "@playwright/test": "1.66.1",
     "@types/node": "22",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",

@@ -1,4 +1,4 @@
-import { daysUntil, examTime, interleaveBySet, perDay, reviewPlan, type ExamItem } from "./exam";
+import { daysUntil, examTime, interleaveBySet, lastVerdicts, perDay, reviewPlan, type ExamItem } from "./exam";
 import { isDue, type StoredCard } from "./schedule";
 import type { Attempt, Exam } from "./types";
 
@@ -49,10 +49,11 @@ export function todayQueue({ items, cards, attempts, exams, now, newPerDay, cap 
     .filter((x) => x.days >= 0)
     .sort((a, b) => a.days - b.days);
   const cardMap = new Map(Object.entries(cards));
+  const last = lastVerdicts(attempts);
   const planned = upcoming.flatMap(({ exam, days }) => {
     const covered = items.filter((i) => exam.setIds.includes(i.setId));
     const doneToday = covered.filter((i) => triedToday.has(i.id)).length;
-    const plan = reviewPlan(covered, cardMap, examTime(exam.date)).filter((i) => !triedToday.has(i.id));
+    const plan = reviewPlan(covered, cardMap, examTime(exam.date, exam.time), last).filter((i) => !triedToday.has(i.id));
     return plan.slice(0, Math.max(0, perDay(plan.length + doneToday, Math.max(1, days)) - doneToday));
   });
 
