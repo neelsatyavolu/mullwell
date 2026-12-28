@@ -2,7 +2,9 @@
 import { useEffect, useState } from "react";
 import { Rating } from "ts-fsrs";
 import { Icon } from "../Icon";
-import { gradeResponse, VerdictStrip, type Graded } from "../QuestionCard";
+import { Frog } from "../Frog";
+import { VerdictStrip } from "../Verdict";
+import { gradeResponse, type Graded } from "@/lib/client/grading";
 import { attemptCounts } from "@/lib/client/derived";
 import { saveStep } from "@/lib/client/jobs";
 import { clearSession, gaugeKey, readSession, writeSession } from "@/lib/client/session";
@@ -56,7 +58,7 @@ export function Gauge({ set, lesson }: { set: StudySet; lesson: Lesson }) {
     return (
       <div className="step-screen fade-in">
         <div className="step-intro">
-          <span className="finish-mark"><Icon name="idea" size={28} /></span>
+          <Frog size={120} />
           <h2 className="step-title">Your lesson is ready</h2>
           <p className="step-goal">{lesson.steps.length} short steps, each ending with a quick checkpoint.</p>
         </div>
@@ -69,9 +71,8 @@ export function Gauge({ set, lesson }: { set: StudySet; lesson: Lesson }) {
     return (
       <div className="step-screen fade-in">
         <div className="step-intro">
-          <span className="finish-mark"><Icon name="flag" size={26} /></span>
-          <p className="step-eyebrow">Before we start</p>
-          <h2 className="step-title">Let&apos;s see what you already know</h2>
+          <Frog mood="think" size={120} />
+                    <h2 className="step-title">Let&apos;s see what you already know</h2>
           <p className="step-goal">
             {probes.length} quick {probes.length === 1 ? "question" : "questions"}, about a minute. Then the lesson spends its time on what&apos;s new to you. &ldquo;I don&apos;t know yet&rdquo; is a perfectly good answer.
           </p>

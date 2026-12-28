@@ -37,3 +37,24 @@ describe("parseBeats", () => {
     expect(beats[0].kind).toBe("text");
   });
 });
+
+describe("try beats", () => {
+  const quiz = "### Your turn\nWhich way does **water** move?\n- [ ] Out || That's the salt.\n- [x] In || Yes, toward more solute.\n";
+  it("reads the question, its options and why each is right or wrong", () => {
+    const [beat] = parseBeats(quiz, true);
+    expect(beat.kind).toBe("try");
+    expect(beat.quiz).toEqual({
+      prompt: "Which way does **water** move?",
+      options: [{ text: "Out", right: false, why: "That's the salt." }, { text: "In", right: true, why: "Yes, toward more solute." }],
+    });
+  });
+  it.each([
+    ["no right option", "### Your turn\nQ?\n- [ ] A\n- [ ] B"],
+    ["two right options", "### Your turn\nQ?\n- [x] A\n- [x] B"],
+    ["one option", "### Your turn\nQ?\n- [x] A"],
+    ["no question", "### Take a guess\n- [x] A\n- [ ] B"],
+    ["repeated options", "### Your turn\nQ?\n- [x] A\n- [ ] a"],
+  ])("leaves out a beat with %s", (_, text) => {
+    expect(parseBeats(text, true)).toEqual([]);
+  });
+});

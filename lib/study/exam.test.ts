@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Rating } from "ts-fsrs";
-import { daysUntil, missedConcepts, perDay, pickPracticeTest, readinessAt, reviewPlan, type ExamItem } from "./exam";
+import { daysUntil, examTime, missedConcepts, perDay, pickPracticeTest, readinessAt, reviewPlan, type ExamItem } from "./exam";
 import { newCard, review } from "./schedule";
 import type { Attempt } from "./types";
 
@@ -78,4 +78,10 @@ it("perDay and missedConcepts", () => {
     { item: item("c", "s", "ATP"), verdict: "wrong" },
     { item: item("d", "s", "DNA"), verdict: "right" },
   ])).toEqual(["ATP", "Krebs"]);
+});
+
+it("examTime uses the start time when it's known, else 9am", () => {
+  expect(examTime("2026-03-10", "13:45")).toBe(new Date(2026, 2, 10, 13, 45).getTime());
+  expect(examTime("2026-03-10")).toBe(new Date(2026, 2, 10, 9).getTime());
+  expect(examTime("2026-03-10", "soon")).toBe(new Date(2026, 2, 10, 9).getTime());
 });

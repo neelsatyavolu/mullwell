@@ -1,5 +1,8 @@
 "use client";
-import { VERDICT_TEXT } from "./QuestionCard";
+import { Icon } from "./Icon";
+import { VERDICT_TEXT } from "./Verdict";
+import { Well } from "./Well";
+import { levelPercent } from "@/lib/study/well";
 import { useLibrary } from "@/lib/client/store";
 import { calibration, calibrationLine } from "@/lib/study/calibration";
 import { formatInterval } from "@/lib/study/schedule";
@@ -15,6 +18,8 @@ export type Result = { id: string; verdict: Verdict; confidence: Confidence; fir
 type Props = {
   round: Result[];
   items: Map<string, ExamItem>;
+  /** The well before and after the round. */
+  levels: [number, number];
   lastAt: number;
   writing?: boolean;
   onKeepGoing?: () => void;
@@ -24,7 +29,7 @@ type Props = {
   onCite?: (setId: string, section: number) => void;
 };
 
-export function PracticeDone({ round, items, lastAt, writing, onKeepGoing, onMore, onDone, doneLabel = "Done", onCite }: Props) {
+export function PracticeDone({ round, items, levels, lastAt, writing, onKeepGoing, onMore, onDone, doneLabel = "Done", onCite }: Props) {
   const { library } = useLibrary();
   const firsts = round.filter((r) => r.first);
   const final = new Map(round.map((r) => [r.id, r.verdict]));
@@ -39,14 +44,19 @@ export function PracticeDone({ round, items, lastAt, writing, onKeepGoing, onMor
     .sort((a, b) => a - b)[0];
   return (
     <div className="card stack fade-in">
-      <p className="label">Session done</p>
-      <h2 className="title num">{right} of {firsts.length} right</h2>
+      <div className="finish">
+      <Well level={levels[1]} mood={right * 2 >= firsts.length ? "happy" : "calm"} className="finish-well" />
+      <div className="finish-copy">
+      <h2 className="step-title num">{right} of {firsts.length} right</h2>
+      <p className="num" style={{ fontWeight: 600 }}>{levelPercent(levels[0]) === levelPercent(levels[1]) ? `Your well is ${levelPercent(levels[1])}% full.` : `Your well went from ${levelPercent(levels[0])}% to ${levelPercent(levels[1])}%.`}</p>
       {cameBack > 0 && <p className="num">Came back and got it: {cameBack}</p>}
       <p className="muted">
         {missed.length ? `${missed.length} missed ${missed.length === 1 ? "question comes" : "questions come"} back soon. ` : ""}
         {soonest ? `Next review in ${formatInterval(soonest - lastAt)}.` : ""} Spacing reviews out is what makes this stick.
       </p>
       {judged && <p className="small muted num">{judged}</p>}
+      </div>
+      </div>
       {missed.length > 0 && (
         <div className="stack" style={{ gap: 8 }}>
           <p className="small muted">Still missed</p>
@@ -58,8 +68,8 @@ export function PracticeDone({ round, items, lastAt, writing, onKeepGoing, onMor
                 <span className="clamp-2" style={{ flex: "1 1 240px", minWidth: 0 }}>{item.prompt}</span>
                 <span className="row" style={{ gap: 6 }}>
                   {/* Tone on the icon only, as in the verdict strip: amber text at 14px fails AA. */}
-                  <span>
-                    <span aria-hidden style={{ color: verdict === "partly" ? "var(--warn)" : "var(--bad)" }}>{verdict === "partly" ? "≈" : "✕"}</span> {VERDICT_TEXT[verdict]}
+                  <span className="row" style={{ gap: 4 }}>
+                    <span aria-hidden style={{ display: "grid", color: verdict === "partly" ? "var(--warn)" : "var(--bad)" }}><Icon name={verdict === "partly" ? "partly" : "close"} size={15} /></span> {VERDICT_TEXT[verdict]}
                   </span>
                   {onCite ? (
                     <button type="button" className="cite" onClick={() => onCite(item.setId, item.section)}>§{item.section}</button>

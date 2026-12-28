@@ -9,10 +9,11 @@ const SAFE_RECALL = 0.9;
 
 export type ExamItem = Item & { setId: string };
 
-/** 9am local time on the test day (YYYY-MM-DD), when a morning test would start. */
-export function examTime(date: string): number {
+/** When the test starts, in local time: `time` (HH:MM) on `date` (YYYY-MM-DD), or 9am when the time isn't known. */
+export function examTime(date: string, time?: string): number {
   const [y, m, d] = date.split("-").map(Number);
-  return new Date(y, (m ?? 1) - 1, d ?? 1, 9, 0, 0).getTime();
+  const [h, min] = /^\d{1,2}:\d{2}$/.test(time ?? "") ? time!.split(":").map(Number) : [9, 0];
+  return new Date(y, (m ?? 1) - 1, d ?? 1, h, min, 0).getTime();
 }
 
 export function daysUntil(date: string, now = Date.now()): number {
@@ -23,8 +24,18 @@ export function daysUntil(date: string, now = Date.now()): number {
 
 export function lastVerdicts(attempts: Attempt[]): Map<string, Verdict> {
   const latest = new Map<string, Attempt>();
-  for (const a of attempts) if ((latest.get(a.itemId)?.at ?? -1) < a.at) latest.set(a.itemId, a);
+  // Explaining an idea back isn't an answer to the question.
+  for (const a of attempts) if (a.mode !== "explain" && (latest.get(a.itemId)?.at ?? -1) < a.at) latest.set(a.itemId, a);
   return new Map([...latest].map(([id, a]) => [id, a.verdict]));
+}
+
+/**
+ * Chance the student recalls a question at `at`. The memory model starts every
+ * card at 100% the moment it's seen, even when the answer was wrong, so a
+ * question last missed counts as not known until it's answered right.
+ */
+export function knownAt(id: string, card: StoredCard | undefined, at: number, last?: Map<string, Verdict>): number {
+  return last?.get(id) === "wrong" ? 0 : recallAt(card, at);
 }
 
 export type Readiness = { total: number; recalled: number; shaky: number; untried: number };
@@ -34,12 +45,12 @@ export type Readiness = { total: number; recalled: number; shaky: number; untrie
  * recalled when its card is likely still remembered at `testAt`, shaky when
  * studied but likely forgotten, untried when never studied.
  */
-export function readinessAt(items: ExamItem[], cards: Map<string, StoredCard>, testAt: number): Readiness {
+export function readinessAt(items: ExamItem[], cards: Map<string, StoredCard>, testAt: number, last?: Map<string, Verdict>): Readiness {
   return items.reduce<Readiness>(
     (r, i) => {
       const card = cards.get(i.id);
       if (!card) return { ...r, untried: r.untried + 1 };
-      return recallAt(card, testAt) >= SAFE_RECALL ? { ...r, recalled: r.recalled + 1 } : { ...r, shaky: r.shaky + 1 };
+      return knownAt(i.id, card, testAt, last) >= SAFE_RECALL ? { ...r, recalled: r.recalled + 1 } : { ...r, shaky: r.shaky + 1 };
     },
     { total: items.length, recalled: 0, shaky: 0, untried: 0 },
   );
@@ -49,9 +60,9 @@ export function readinessAt(items: ExamItem[], cards: Map<string, StoredCard>, t
  * What to study before the test, most at-risk first: questions the student is
  * likely to have forgotten by test day (never-studied ones count as forgotten).
  */
-export function reviewPlan(items: ExamItem[], cards: Map<string, StoredCard>, testAt: number): ExamItem[] {
+export function reviewPlan(items: ExamItem[], cards: Map<string, StoredCard>, testAt: number, last?: Map<string, Verdict>): ExamItem[] {
   return items
-    .map((item) => ({ item, recall: recallAt(cards.get(item.id), testAt) }))
+    .map((item) => ({ item, recall: knownAt(item.id, cards.get(item.id), testAt, last) }))
     .filter((x) => x.recall < SAFE_RECALL)
     .sort((a, b) => a.recall - b.recall)
     .map((x) => x.item);

@@ -1,21 +1,22 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 
-export const alt = "Mullwell: practice that sticks, from your own class notes";
+export const alt = "Mullwell: a tutor that fills the well";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-export default function OpengraphImage() {
+export default async function OpengraphImage() {
+  const icon = await readFile(join(process.cwd(), "app/icon.svg"), "base64");
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", background: "#f6f3ec", color: "#25231f", padding: 80, fontFamily: "Georgia, serif" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 20, fontSize: 44 }}>
-          <div style={{ width: 26, height: 26, borderRadius: 999, background: "#3d7a57" }} />
-          Mullwell
+      <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", background: "#e3f3f5", color: "#0b2b3b", padding: 80, fontFamily: "sans-serif" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 28, width: 640 }}>
+          <div style={{ fontSize: 40, fontWeight: 700 }}>Mullwell</div>
+          <div style={{ fontSize: 84, lineHeight: 1.02, fontWeight: 700, letterSpacing: "-0.03em" }}>Learn it. Cram it. Keep it.</div>
+          <div style={{ fontSize: 32, lineHeight: 1.35, color: "#3d5e6c" }}>A tutor that asks before it tells, and shows you what you really know.</div>
         </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
-          <div style={{ fontSize: 76, lineHeight: 1.1, maxWidth: 960 }}>Practice that sticks, from your own class notes.</div>
-          <div style={{ fontSize: 32, color: "#5f5a51", fontFamily: "sans-serif" }}>Questions checked against your material · spaced review · test prep</div>
-        </div>
+        <img src={`data:image/svg+xml;base64,${icon}`} width={320} height={320} alt="" />
       </div>
     ),
     size,

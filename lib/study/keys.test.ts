@@ -64,3 +64,9 @@ describe("keyToAction", () => {
     expect(keyToAction(press("n"), { ...mcq, phase: "grading" })).toBeNull();
   });
 });
+
+it("H asks for a hint, but not while typing or after grading", () => {
+  expect(keyToAction(press("h"), mcq)).toEqual({ type: "hint" });
+  expect(keyToAction(press("h", { target: "textarea" }), short)).toBeNull();
+  expect(keyToAction(press("h"), { ...mcq, phase: "graded" })).toBeNull();
+});

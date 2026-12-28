@@ -15,7 +15,7 @@ describe("seal", () => {
     expect(unseal(key, s, "codex:user-2")).toBeNull();
     expect(unseal(key, s, "grok:user-1")).toBeNull();
     expect(unseal(deriveKey("a-different-test-secret!", "ai-session"), s, "codex:user-1")).toBeNull();
-    const flipped = s.slice(0, -2) + (s.endsWith("A") ? "B" : "A") + s.slice(-1);
+    const flipped = s.slice(0, -2) + (s.at(-2) === "A" ? "B" : "A") + s.slice(-1);
     expect(unseal(key, flipped, "codex:user-1")).toBeNull();
     expect(unseal(key, '{"plain":true}', "codex:user-1")).toBeNull();
   });

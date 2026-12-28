@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Rating } from "ts-fsrs";
-import { SourceQuote } from "./QuestionCard";
+import { Frog } from "./Frog";
+import { SourceQuote } from "./Verdict";
 import { attemptCounts } from "@/lib/client/derived";
 import { getLibrary, recordReview, restoreReview, useLibrary } from "@/lib/client/store";
 import { formatInterval, newCard, previewIntervals, type StoredCard } from "@/lib/study/schedule";
@@ -124,7 +125,7 @@ export function ReviewDeck({ items, emptyText, onCite, next, mode = "review" }: 
     const total = ratings.length;
     return (
       <div className="card stack fade-in">
-        <p className="label">{browsing ? "All cards" : "Review done"}</p>
+        <Frog mood="happy" size={110} />
         {browsing ? (
           <h2 className="title num">{deck.length} {deck.length === 1 ? "card" : "cards"} looked through</h2>
         ) : (
@@ -187,16 +188,16 @@ export function ReviewDeck({ items, emptyText, onCite, next, mode = "review" }: 
           </div>
         </div>
       ) : revealed && intervals ? (
-        <div className="grid" style={{ gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
+        <div className="ratings">
           {RATINGS.map((r) => (
-            <button key={r.key} type="button" className={`btn ${r.key === "good" ? "btn-primary" : ""}`} style={{ height: 56, flexDirection: "column", gap: 0 }} onClick={() => rate(r)}>
+            <button key={r.key} type="button" className={`btn ${r.key === "good" ? "btn-primary" : ""}`} onClick={() => rate(r)}>
               <span>{r.label}</span>
-              <span className="small num" style={{ opacity: 0.75 }}>{formatInterval(intervals[r.key])}</span>
+              <span className="small num">{formatInterval(intervals[r.key])}</span>
             </button>
           ))}
         </div>
       ) : (
-        <button type="button" className="btn btn-primary" style={{ height: 56, width: "100%" }} aria-keyshortcuts="Space" onClick={() => setRevealed(true)}>Show answer</button>
+        <button type="button" className="btn btn-primary btn-lg btn-block" aria-keyshortcuts="Space" onClick={() => setRevealed(true)}>Show answer</button>
       )}
       {undoButton && <div className="row" style={{ justifyContent: "flex-end" }}>{undoButton}</div>}
     </div>

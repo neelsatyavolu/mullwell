@@ -52,3 +52,9 @@ it("formatInterval", () => {
   expect(formatInterval(90 * DAY)).toBe("3 mo");
   expect(formatInterval(800 * DAY)).toBe("2 y");
 });
+
+it("never grades a hinted answer above Hard", () => {
+  expect(gradeFor("right", "sure", { hints: 1 })).toBe(Rating.Hard);
+  expect(gradeFor("right", "sure", { hints: 0 })).toBe(Rating.Easy);
+  expect(gradeFor("wrong", "sure", { hints: 2 })).toBe(Rating.Again);
+});

@@ -5,6 +5,7 @@ import { readinessAt, type ExamItem } from "@/lib/study/exam";
 import { progress } from "@/lib/study/lesson";
 import { isDue } from "@/lib/study/schedule";
 import { todayQueue, type TodayQueue } from "@/lib/study/today";
+import { verdictsOf, wellLevel } from "@/lib/study/well";
 
 // Views over the library that several pages need.
 
@@ -46,6 +47,8 @@ export type SetStats = {
   recalled: number;
   shaky: number;
   untried: number;
+  /** How full the set's well is, 0 to 1 (see lib/study/well.ts). */
+  level: number;
   /** The lesson in progress (null when there is none or it's finished). `step` counts from 1. */
   lesson: { done: number; total: number; step: number; currentTitle: string } | null;
 };
@@ -54,7 +57,8 @@ export type SetStats = {
 export function setStats(lib: Library, setId: string, now = Date.now()): SetStats {
   const set = lib.sets[setId];
   const items = set ? readyItems(lib, [setId]) : [];
-  const r = readinessAt(items, new Map(Object.entries(lib.cards)), now);
+  const last = verdictsOf(lib.attempts);
+  const r = readinessAt(items, new Map(Object.entries(lib.cards)), now, last);
   const lesson = set?.lesson && set.lesson.phase !== "done" && set.lesson.steps.length ? set.lesson : null;
   const p = lesson ? progress(lesson) : null;
   return {
@@ -63,8 +67,14 @@ export function setStats(lib: Library, setId: string, now = Date.now()): SetStat
     recalled: r.recalled,
     shaky: r.shaky,
     untried: r.untried,
+    level: wellLevel(items, lib.cards, last, now),
     lesson: lesson && p ? { done: p.done, total: p.total, step: Math.min(lesson.current + 1, p.total), currentTitle: lesson.steps[lesson.current]?.title ?? "" } : null,
   };
+}
+
+/** The level across several sets, or everything. */
+export function levelOf(lib: Library, setIds?: string[], now = Date.now()): number {
+  return wellLevel(readyItems(lib, setIds), lib.cards, verdictsOf(lib.attempts), now);
 }
 
 export function attemptsList(lib: Library) {

@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Frog } from "./Frog";
 import { useLibrary } from "@/lib/client/store";
 import { dueItems } from "@/lib/client/derived";
 
@@ -9,8 +10,8 @@ const AUTH_PAGES = new Set(["/login", "/signup", "/forgot", "/reset"]);
 function Wordmark() {
   return (
     <Link href="/" className="wordmark">
-      <span className="wordmark-dot" aria-hidden />
-      Mullwell
+      <Frog size={34} still />
+      <span className="wordmark-text">Mullwell</span>
     </Link>
   );
 }

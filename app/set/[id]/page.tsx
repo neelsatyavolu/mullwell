@@ -8,24 +8,31 @@ import { confirmDialog } from "@/components/Dialog";
 import { AudioRecap, ConceptMap } from "@/components/Extras";
 import { Icon } from "@/components/Icon";
 import { InlineRename } from "@/components/InlineRename";
+import { Frog } from "@/components/Frog";
 import { Markdown } from "@/components/Markdown";
+import { NotesTab } from "@/components/NotesTab";
 import { Practice, WritingPlaceholder } from "@/components/Practice";
 import { TabList, TabPanel } from "@/components/SetTabs";
-import { Tutor } from "@/components/Tutor";
+import { questionFocus, TutorDrawer, type TutorFocus } from "@/components/TutorDrawer";
+import { Well } from "@/components/Well";
 import { Lesson } from "@/components/lesson/Lesson";
 import { appendText } from "@/lib/client/create";
+import { setStats } from "@/lib/client/derived";
 import { generateNotes, generateQuestions, recheck, useJob } from "@/lib/client/jobs";
 import { deleteSet, updateSet, useLibrary } from "@/lib/client/store";
-import type { Item, StudySet } from "@/lib/study/types";
+import { levelPercent } from "@/lib/study/well";
+import type { StudySet } from "@/lib/study/types";
 
-const TABS = ["learn", "practice", "notes", "cards", "tutor", "source", "more"] as const;
+const TABS = ["learn", "practice", "cards", "notes", "source", "more"] as const;
 type Tab = (typeof TABS)[number];
-const TAB_LABEL: Record<Tab, string> = { learn: "Learn", practice: "Practice", notes: "Notes", cards: "Cards", tutor: "Tutor", source: "Source", more: "More" };
+const TAB_LABEL: Record<Tab, string> = { learn: "Learn", practice: "Practice", notes: "Notes", cards: "Cards", source: "Source", more: "More" };
 
-/** Where a set opens: the lesson until it's finished, then practice. Older sets without a lesson open on practice. */
+/** Where a set opens: what the student came for, then practice once a lesson is finished and locked in. */
 function defaultTab(set: StudySet | undefined): Tab {
   if (!set) return "learn";
-  if (set.lesson) return set.lesson.phase === "done" ? "practice" : "learn";
+  if (set.goal === "review") return "notes";
+  if (set.lesson) return set.lesson.phase === "done" && set.lesson.lockedAt ? "practice" : "learn";
+  if (set.goal === "cram") return "practice";
   return set.items.length ? "practice" : "learn";
 }
 
@@ -47,16 +54,20 @@ export default function SetPage() {
   }
   const tab = chosen ?? defaultTab(set);
   const [lit, setLit] = useState<number | null>(null);
-  const [tutorFocus, setTutorFocus] = useState<Item | null>(null);
+  // An old link to the Tutor tab opens the drawer.
+  const [tutorOpen, setTutorOpen] = useState(search.get("tab") === "tutor");
+  const [tutorFocus, setTutorFocus] = useState<TutorFocus | null>(null);
+  /** Practice narrowed to the passages of ideas the student couldn't recall. */
+  const [gaps, setGaps] = useState<number[] | null>(null);
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState("");
   const questions = useJob(id, "questions");
-  const notesJob = useJob(id, "notes");
   const prepare = useJob(id, "prepare");
   const lessonJob = useJob(id, "lesson");
   const started = useRef(false);
   const rechecked = useRef(false);
   const cited = useRef<number | null>(null);
+  const tutorButton = useRef<HTMLButtonElement>(null);
   const renameButton = useRef<HTMLButtonElement>(null);
 
   /** Switches tab and records it in the URL, so a refresh or Back lands here again. */
@@ -90,9 +101,11 @@ export default function SetPage() {
 
   // Notes are prepared in the background once the lesson is finished (or for sets without one), so they don't slow the lesson down.
   useEffect(() => {
-    if (!set || started.current || set.notes !== null || !set.sections.length || questions.running || prepare.running) return;
+    if (!set || started.current || set.notes !== null || !set.sections.length || prepare.running) return;
+    const reviewing = set.goal === "review";
+    if (!reviewing && questions.running) return;
     if (set.lesson && set.lesson.phase !== "done") return;
-    if (set.items.some((i) => i.status === "ok")) {
+    if (reviewing || set.items.some((i) => i.status === "ok")) {
       started.current = true;
       void generateNotes(set.id);
     }
@@ -114,6 +127,21 @@ export default function SetPage() {
   const ready_ = items.filter((i) => i.status === "ok");
   const writing = questions.running || prepare.running;
   const jobError = questions.error ?? prepare.error;
+  const stats = setStats(library, set.id);
+  const inGaps = gaps ? items.filter((i) => gaps.includes(i.section)) : [];
+  const practice = (sections?: number[]) => {
+    setGaps(sections?.length ? sections : null);
+    selectTab("practice");
+    window.scrollTo({ top: 0 });
+  };
+  const openTutor = (focus: TutorFocus | null) => {
+    if (focus) setTutorFocus(focus);
+    setTutorOpen(true);
+  };
+  const closeTutor = () => {
+    setTutorOpen(false);
+    requestAnimationFrame(() => tutorButton.current?.focus());
+  };
   const remove = async () => {
     const count = set.items.filter((i) => i.status !== "dropped").length;
     const ok = await confirmDialog({
@@ -129,25 +157,32 @@ export default function SetPage() {
 
   return (
     <main className="page page-study stack">
-      <div className="stack" style={{ gap: 6 }}>
-        <div className="row small faint">
-          {course ? (
-            <Link href={`/class/${course.id}`} className={`row hue-${course.hue}`} style={{ textDecoration: "none", gap: 6 }}>
-              <span className="dot" />{course.name}
-            </Link>
-          ) : (
-            <span>No class</span>
-          )}
-          <span aria-hidden>·</span>
-          <span>{set.origin === "web" ? "From the web" : "From your notes"}</span>
-        </div>
-        {editing ? (
-          <InlineRename value={set.title} label="Set title" onSave={(title) => updateSet(set.id, (s) => ({ ...s, title, titleEdited: true }))} onClose={() => setEditing(false)} returnFocus={renameButton} />
-        ) : (
-          <div className="row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}>
-            <h1 className="title" onDoubleClick={() => setEditing(true)}>{set.title}</h1>
-            <button ref={renameButton} type="button" className="btn btn-ghost btn-sm" style={{ padding: 0, width: 32, flex: "none" }} aria-label="Rename set" title="Rename" onClick={() => setEditing(true)}><Icon name="edit" size={18} /></button>
+      <div className={`set-head hue-${course?.hue ?? "sage"}`}>
+        {stats.ready > 0 && <Well level={stats.level} size="sm" className="well-rim" />}
+        <div className="stack" style={{ gap: 4, minWidth: 0 }}>
+          <div className="row small muted">
+            {course ? (
+              <Link href={`/class/${course.id}`} className={`row hue-${course.hue}`} style={{ textDecoration: "none", gap: 6 }}>
+                <span className="dot" />{course.name}
+              </Link>
+            ) : (
+              <span>No class</span>
+            )}
+            <span className="set-origin" aria-hidden>·</span>
+            <span className="set-origin">{set.origin === "web" ? "From the web" : "From your notes"}</span>
+            {stats.ready > 0 && <><span aria-hidden>·</span><span className="num">{levelPercent(stats.level)}% full</span></>}
           </div>
+          {editing ? (
+            <InlineRename value={set.title} label="Set title" onSave={(title) => updateSet(set.id, (s) => ({ ...s, title, titleEdited: true }))} onClose={() => setEditing(false)} returnFocus={renameButton} />
+          ) : (
+            <div className="row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}>
+              <h1 className="title" onDoubleClick={() => setEditing(true)}>{set.title}</h1>
+              <button ref={renameButton} type="button" className="btn btn-ghost btn-sm" style={{ padding: 0, width: 38, flex: "none" }} aria-label="Rename set" title="Rename" onClick={() => setEditing(true)}><Icon name="edit" size={18} /></button>
+            </div>
+          )}
+        </div>
+        {set.sections.length > 0 && !tutorOpen && (
+          <button ref={tutorButton} type="button" className="btn btn-tutor" aria-label="Ask the tutor" onClick={() => openTutor(null)}><Frog size={34} still /><span>Ask the tutor</span></button>
         )}
       </div>
       <ConnectNotice />
@@ -167,9 +202,9 @@ export default function SetPage() {
         )}
       </TabList>
 
-      {/* Learn, Practice and Tutor stay mounted behind other tabs so citations don't reset where the student is. */}
+      {/* Learn, Practice and Notes stay mounted behind other tabs so citations don't reset where the student is. */}
       <TabPanel id="learn" selected={tab === "learn"}>
-        <Lesson set={set} onPractice={() => selectTab("practice")} onCite={cite} onAskTutor={(item) => (setTutorFocus(item), selectTab("tutor"))} active={tab === "learn"} />
+        <Lesson set={set} onPractice={practice} onCite={cite} onTutor={openTutor} active={tab === "learn"} />
       </TabPanel>
       <TabPanel id="practice" selected={tab === "practice"}>
         {!set.sections.length ? (
@@ -182,46 +217,33 @@ export default function SetPage() {
             {set.notes && <div className="card"><Markdown text={set.notes} /></div>}
           </div>
         ) : (
+          <div className="step-screen">
+          {inGaps.length > 0 && (
+            <div className="spread">
+              <span className="chip chip-accent">Working on your gaps</span>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setGaps(null)}>Practice everything</button>
+            </div>
+          )}
           <Practice
-            key={set.id}
-            items={items}
+            key={inGaps.length ? `gaps:${gaps?.join()}` : set.id}
+            items={inGaps.length ? inGaps : items}
             writing={writing}
             onMore={() => void generateQuestions(set.id)}
             onCite={(_, n) => cite(n)}
-            onAskTutor={(item) => (setTutorFocus(item), selectTab("tutor"))}
+            onAskTutor={(item) => openTutor(questionFocus(item))}
             emptyText={jobError ? "No questions yet." : "No questions yet. Use More questions to write some."}
             active={tab === "practice"}
           />
+          </div>
         )}
       </TabPanel>
 
       <TabPanel id="notes" selected={tab === "notes"}>
-        {tab === "notes" &&
-          (set.notes ? (
-            <div className="card stack">
-              <Markdown text={set.notes} onCite={cite} />
-              {notesJob.running && <p className="small muted pulse">Writing…</p>}
-              {!notesJob.running && set.origin === "notes" && (
-                <div className="row"><button className="btn btn-sm btn-ghost" onClick={() => void generateNotes(set.id)}>Rewrite notes</button></div>
-              )}
-            </div>
-          ) : notesJob.running ? (
-            <WritingPlaceholder text="Writing your notes…" />
-          ) : (
-            <div className="card stack">
-              <p className="muted">Organized notes with every point linked to the passage it came from.</p>
-              {notesJob.error && <p className="notice notice-bad">{notesJob.error}</p>}
-              <div><button className="btn btn-primary" disabled={!set.sections.length} onClick={() => void generateNotes(set.id)}>Write notes</button></div>
-            </div>
-          ))}
+        <div className="step-screen"><NotesTab set={set} onCite={cite} onPractice={practice} active={tab === "notes"} /></div>
       </TabPanel>
 
       <TabPanel id="cards" selected={tab === "cards"}>
-        {tab === "cards" && <CardsTab key={set.id} set={set} writing={writing} onPractice={() => selectTab("practice")} onCite={cite} />}
-      </TabPanel>
-
-      <TabPanel id="tutor" selected={tab === "tutor"}>
-        <Tutor key={tutorFocus?.id ?? "free"} set={set} focus={tutorFocus} onCite={cite} />
+        {tab === "cards" && <div className="step-screen"><CardsTab key={set.id} set={set} writing={writing} onPractice={() => practice()} onCite={cite} /></div>}
       </TabPanel>
 
       <TabPanel id="source" selected={tab === "source"}>
@@ -278,6 +300,10 @@ export default function SetPage() {
           </div>
         )}
       </TabPanel>
+
+      {tutorOpen && set.sections.length > 0 && (
+        <TutorDrawer key={set.id} set={set} focus={tutorFocus} onClearFocus={() => setTutorFocus(null)} onClose={closeTutor} onCite={cite} />
+      )}
     </main>
   );
 }

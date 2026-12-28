@@ -36,7 +36,7 @@ describe("setStats", () => {
   };
 
   it("splits a set's questions into recalled, at risk and not tried, and counts what's due", () => {
-    expect(setStats(lib, "s1", NOW)).toEqual({ ready: 3, due: 1, recalled: 1, shaky: 1, untried: 1, lesson: null });
+    expect(setStats(lib, "s1", NOW)).toMatchObject({ ready: 3, due: 1, recalled: 1, shaky: 1, untried: 1, lesson: null });
   });
 
   it("leaves dropped and still-checking questions out", () => {
@@ -54,7 +54,7 @@ describe("setStats", () => {
   });
 
   it("returns zeros for a missing set", () => {
-    expect(setStats(lib, "nope", NOW)).toEqual({ ready: 0, due: 0, recalled: 0, shaky: 0, untried: 0, lesson: null });
+    expect(setStats(lib, "nope", NOW)).toMatchObject({ ready: 0, due: 0, recalled: 0, shaky: 0, untried: 0, lesson: null });
   });
 });
 

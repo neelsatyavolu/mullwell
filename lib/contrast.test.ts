@@ -3,9 +3,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 // DESIGN.md: text on the app's surfaces meets WCAG AA (4.5:1). This reads the
-// color tokens and text rules straight from globals.css, in both themes.
+// color tokens and text rules straight from the stylesheets, in both themes.
 
-const css = readFileSync(fileURLToPath(new URL("../app/globals.css", import.meta.url)), "utf8");
+const css = ["globals.css", "styles/study.css", "styles/well.css"].map((f) => readFileSync(fileURLToPath(new URL(`../app/${f}`, import.meta.url)), "utf8")).join("\n");
 
 function tokens(block: string): Record<string, string> {
   return Object.fromEntries([...block.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6});/gi)].map((m) => [m[1], m[2].toLowerCase()]));
@@ -49,7 +49,7 @@ function colorOf(selector: string): string {
 }
 
 const THEMES = { light, dark };
-const SMALL_TEXT = [".label", ".quote-label", ".step-eyebrow", ".beat-label", ".meta", ".stat-label"];
+const SMALL_TEXT = [".label", ".quote-label", ".step-eyebrow", ".beat-label", ".meta", ".muted", ".stepper-title", ".choice-why", ".tab", ".pill"];
 
 describe("text contrast (WCAG AA)", () => {
   for (const [name, theme] of Object.entries(THEMES)) {
@@ -67,6 +67,15 @@ describe("text contrast (WCAG AA)", () => {
         const tint = { ".verdict-right": "good-soft", ".verdict-partly": "warn-soft", ".verdict-wrong": "bad-soft" }[selector]!;
         expect(ratio(resolve(colorOf(".verdict"), theme), rgb(theme[tint]))).toBeGreaterThanOrEqual(4.5);
         expect(css).not.toMatch(new RegExp(`^\\${selector} \\{[^}]*(?:^|[;\\s])color:`, "m"));
+      });
+
+      it("text on the action color, and the verdict icons on their tone", () => {
+        expect(ratio(rgb(theme["action-ink"]), rgb(theme.action))).toBeGreaterThanOrEqual(4.5);
+        for (const tone of ["good", "warn", "bad"]) expect(ratio(rgb(theme.surface), rgb(theme[tone]))).toBeGreaterThanOrEqual(3);
+      });
+
+      it("ink-2 on the tints it sits on", () => {
+        for (const bg of ["good-soft", "bad-soft", "warn-soft", "accent-soft"]) expect(ratio(rgb(theme["ink-2"]), rgb(theme[bg]))).toBeGreaterThanOrEqual(4.5);
       });
     });
   }

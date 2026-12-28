@@ -296,6 +296,8 @@ export type AnswerDetails = {
   feedback?: string;
   missing?: string;
   source?: AttemptSource;
+  /** Hints shown before answering; any at all means it wasn't recalled unaided. */
+  hints?: number;
   /** Highest grade this answer may give the card. */
   cap?: Grade;
 };
@@ -304,10 +306,10 @@ export type AnswerDetails = {
 export function recordAnswer(setId: string, itemId: string, verdict: Verdict, confidence: Confidence, extra: AnswerDetails = {}, now = Date.now()): string {
   const { cap, response, ...details } = extra;
   // Only the fields that are set, so records stay as small as the old ones.
-  const optional = Object.fromEntries(Object.entries({ ...details, response: response?.slice(0, MAX_RESPONSE) }).filter(([, v]) => v !== undefined && v !== ""));
+  const optional = Object.fromEntries(Object.entries({ ...details, response: response?.slice(0, MAX_RESPONSE) }).filter(([, v]) => v !== undefined && v !== "" && v !== 0));
   const key = newId("a");
   write("attempts", key, { itemId, setId, at: now, verdict, confidence, ...optional } satisfies Attempt);
-  if (extra.mode !== "explain") rateCard(itemId, gradeFor(verdict, confidence, { cap }), now);
+  if (extra.mode !== "explain") rateCard(itemId, gradeFor(verdict, confidence, { cap, hints: extra.hints }), now);
   return key;
 }
 

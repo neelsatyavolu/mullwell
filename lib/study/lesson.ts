@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { toItem } from "./items";
-import type { Confidence, Familiarity, Item, Lesson, LessonStep, Section, Verdict } from "./types";
+import type { Confidence, Familiarity, Item, Lesson, LessonStep, Section, StudySet, Verdict } from "./types";
 
 // The guided lesson: a plan of steps from the outline task, a gauge question
 // per step to find what the student already knows, then teaching with
@@ -92,6 +92,26 @@ export function advance(lesson: Lesson): Lesson {
   if (next !== -1) return { ...lesson, current: next };
   if (anyLeft !== -1) return { ...lesson, current: anyLeft };
   return { ...lesson, phase: "done" };
+}
+
+const LOCK_PER_STEP = 2;
+const LOCK_MAX = 10;
+
+/**
+ * The mixed round at the end of a lesson: up to two checked questions a step,
+ * ones not answered yet first, steps taking turns so no idea is asked twice
+ * running.
+ */
+export function lockInItems(set: Pick<StudySet, "items" | "lesson">, answered: ReadonlySet<string>): Item[] {
+  const ready = set.items.filter((i) => i.status === "ok");
+  const taken = new Set<string>();
+  const perStep = (set.lesson?.steps ?? []).map((step) => {
+    const own = ready.filter((i) => !taken.has(i.id) && (step.checkpointIds.includes(i.id) || i.id === step.probeId || step.sections.includes(i.section)));
+    const picked = [...own.filter((i) => !answered.has(i.id)), ...own.filter((i) => answered.has(i.id))].slice(0, LOCK_PER_STEP);
+    picked.forEach((i) => taken.add(i.id));
+    return picked;
+  });
+  return Array.from({ length: LOCK_PER_STEP }, (_, n) => perStep.flatMap((p) => p[n] ?? [])).flat().slice(0, LOCK_MAX);
 }
 
 export function progress(lesson: Lesson): { done: number; review: number; total: number } {
