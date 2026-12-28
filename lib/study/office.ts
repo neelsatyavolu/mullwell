@@ -58,16 +58,29 @@ export function officeXmlText(xml: string): string {
 
 const numberIn = (path: string) => Number(/(\d+)\.xml$/.exec(path)?.[1] ?? 0);
 
+/** Slide paths in the order they're shown. Moving a slide changes this list, not the file's name. */
+function shownOrder(presentation: string, rels: string): string[] {
+  const attr = (tag: string, name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
+  const targets = new Map([...rels.matchAll(/<(?:\w+:)?Relationship\s[^>]*>/g)].map(([tag]) => [attr(tag, "Id"), attr(tag, "Target")]));
+  return [...presentation.matchAll(/<(?:\w+:)?sldId\s[^>]*>/g)].flatMap(([tag]) => {
+    const target = targets.get(attr(tag, "\\w+:id"));
+    return target ? [target.startsWith("/") ? target.slice(1) : `ppt/${target}`] : [];
+  });
+}
+
 /** The text of a .docx or .pptx file. Throws when it's neither, or damaged. */
 export function officeText(file: Uint8Array): string {
-  const wanted = /^(word\/document\.xml|ppt\/slides\/slide\d+\.xml)$/;
+  const wanted = /^(word\/document\.xml|ppt\/slides\/slide\d+\.xml|ppt\/presentation\.xml|ppt\/_rels\/presentation\.xml\.rels)$/;
   const parts = unzipSync(file, { filter: (f) => wanted.test(f.name) && f.originalSize <= MAX_PART_BYTES });
-  const read = (path: string) => officeXmlText(strFromU8(parts[path]));
+  const xml = (path: string) => (parts[path] ? strFromU8(parts[path]) : "");
+  const read = (path: string) => officeXmlText(xml(path));
   if (parts["word/document.xml"]) return read("word/document.xml");
   const slides = Object.keys(parts).filter((p) => p.startsWith("ppt/slides/")).sort((a, b) => numberIn(a) - numberIn(b));
   if (!slides.length) throw new Error("Not a Word or PowerPoint file");
-  return slides
-    .map((p) => ({ n: numberIn(p), text: read(p) }))
+  const shown = shownOrder(xml("ppt/presentation.xml"), xml("ppt/_rels/presentation.xml.rels")).filter((p) => parts[p]);
+  const order = shown.length ? shown.map((path, i) => ({ n: i + 1, path })) : slides.map((path) => ({ n: numberIn(path), path }));
+  return order
+    .map(({ n, path }) => ({ n, text: read(path) }))
     .filter((s) => s.text)
     .map((s) => `## Slide ${s.n}\n\n${s.text}`)
     .join("\n\n");

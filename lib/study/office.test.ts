@@ -29,6 +29,18 @@ describe("officeText", () => {
     expect(officeText(file)).toBe("## Slide 2\n\nSecond\n\n## Slide 10\n\nLast");
   });
 
+  it("follows the order slides are shown in after they've been moved", () => {
+    const slide = (t: string) => strToU8(`<p:sld xmlns:a="y"><a:p><a:r><a:t>${t}</a:t></a:r></a:p></p:sld>`);
+    const rel = (id: string, n: number) => `<Relationship Id="${id}" Type="http://x/slide" Target="slides/slide${n}.xml"/>`;
+    const file = zipSync({
+      "ppt/presentation.xml": strToU8('<p:presentation><p:sldMasterIdLst><p:sldMasterId id="1" r:id="rId9"/></p:sldMasterIdLst><p:sldIdLst><p:sldId id="257" r:id="rId3"/><p:sldId id="256" r:id="rId2"/></p:sldIdLst></p:presentation>'),
+      "ppt/_rels/presentation.xml.rels": strToU8(`<Relationships>${rel("rId2", 1)}${rel("rId3", 2)}</Relationships>`),
+      "ppt/slides/slide1.xml": slide("Now second"),
+      "ppt/slides/slide2.xml": slide("Now first"),
+    });
+    expect(officeText(file)).toBe("## Slide 1\n\nNow first\n\n## Slide 2\n\nNow second");
+  });
+
   it("refuses other files", () => {
     expect(() => officeText(zipSync({ "a.txt": strToU8("hi") }))).toThrow();
     expect(() => officeText(strToU8("not a zip"))).toThrow();
