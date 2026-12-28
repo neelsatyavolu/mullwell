@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { answer, expect, expectFits, push, seedSet, test } from "./helpers";
+import { photo, wordFile } from "./files";
 import { NOTES } from "./material";
 
 // Every screen at phone, tablet, small laptop and desktop widths in both
@@ -68,7 +69,7 @@ test("home, start pages, class and settings", async ({ page }) => {
 test("a lesson", async ({ page }) => {
   test.setTimeout(90_000);
   await page.goto("/new?goal=learn");
-  await page.getByRole("button", { name: "Paste notes" }).click();
+  await page.getByRole("button", { name: "My notes or files" }).click();
   await page.getByLabel("Your notes").fill(NOTES);
   await page.getByRole("button", { name: "Teach me" }).click();
   await expect(page.getByRole("button", { name: "Start the quick check" })).toBeVisible();
@@ -176,4 +177,66 @@ test("saying nothing is due", async ({ page }) => {
   await look(page, "review-empty");
   await page.goto("/class/c_1");
   await look(page, "class-empty");
+});
+
+const units = [
+  { id: "u_1", name: "Unit 1: Chemistry of Life", weight: "8–11% of the exam", topics: ["Elements of life"] },
+  { id: "u_3", name: "Unit 3: Cellular Energetics", weight: "12–16% of the exam", topics: ["Enzymes and the environment they need", "Photosynthesis", "Cellular respiration"] },
+  { id: "u_4", name: "Unit 4: Cell Communication and Cell Cycle", weight: "10–15% of the exam", topics: ["Mitosis"] },
+];
+const withUnits = { ...course, data: { ...course.data, units } };
+
+test("adding a class", async ({ page }) => {
+  await page.goto("/class/new");
+  await page.getByLabel("What's it called?").fill("ap calc");
+  await expect(page.getByRole("button", { name: /AP Calculus BC/ })).toBeVisible();
+  await look(page, "class-new-typing");
+  await page.getByRole("button", { name: /AP Calculus BC/ }).click();
+  await look(page, "class-new-ap");
+  await page.getByRole("button", { name: "Change them" }).click();
+  await look(page, "class-new-edit");
+});
+
+test("a class with units, a unit and its test", async ({ page }) => {
+  test.setTimeout(90_000);
+  const assignment = { kind: "assignments", id: "h_1", updatedAt: Date.now(), data: { id: "h_1", courseId: "c_1", unitId: "u_3", kind: "assignment", title: "Enzyme lab report", due: day(2), instructions: "Do it", steps: [{ id: "p1", text: "Plan", done: true }, { id: "p2", text: "Write" }], ideas: [], watch: [], setIds: [], createdAt: 1 } };
+  await seedSet(page, { courseId: "c_1", unitId: "u_3", topic: "Cellular respiration" }, [withUnits, assignment, exam("t_1", { date: day(9), name: "Units 3 and 4 test", unitIds: ["u_3", "u_4"] }), exam("t_2", { date: day(20), name: "Unit 4 test", unitIds: ["u_4"], setIds: [] })]);
+  await page.goto("/class/c_1");
+  await expect(page.getByRole("link", { name: /Unit 3: Cellular/ })).toBeVisible();
+  await look(page, "class-units");
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: /Enzyme lab report/ }).first()).toBeVisible();
+  await look(page, "home-dashboard");
+  await page.goto("/class/c_1/unit/u_3");
+  await expect(page.getByRole("button", { name: "Practice this unit" })).toBeVisible();
+  await look(page, "unit");
+  await page.goto("/class/c_1/unit/u_4");
+  await expect(page.getByRole("button", { name: "Write this unit" })).toBeVisible();
+  await look(page, "unit-empty");
+  await page.goto("/new?goal=cram&class=c_1&unit=u_3");
+  await expect(page.getByLabel("Unit 3: Cellular Energetics")).toBeChecked();
+  await look(page, "new-unit-test");
+  await page.goto("/test/t_1");
+  await expect(page.getByRole("button", { name: /Write Unit 4/ })).toBeVisible();
+  await look(page, "test-units");
+  await page.goto("/test/t_2");
+  await expect(page.getByRole("button", { name: "Write this unit" })).toBeVisible();
+  await look(page, "test-empty");
+});
+
+test("an assignment", async ({ page }) => {
+  test.setTimeout(90_000);
+  await push(page, [withUnits]);
+  await page.goto("/assignment/new?class=c_1");
+  await page.getByLabel("The instructions").fill("Enzyme lab, due today.");
+  await page.locator('input[type="file"]').setInputFiles([wordFile("a very long handout name from the teacher, final version 3.docx", ["Test five pH values"]), photo("board.png")]);
+  await expect(page.getByText("picture", { exact: true })).toBeVisible();
+  await look(page, "assignment-new");
+  await page.getByRole("button", { name: "Add it" }).click();
+  await expect(page.getByText("You test how pH changes")).toBeVisible();
+  await page.getByRole("checkbox", { name: "Choose five pH values to test" }).check();
+  await page.getByRole("button", { name: "Show", exact: true }).click();
+  await look(page, "assignment");
+  await page.getByRole("button", { name: "Edit details" }).click();
+  await look(page, "assignment-edit");
 });

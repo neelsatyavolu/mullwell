@@ -1,32 +1,68 @@
 "use client";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { UnitEditor } from "@/components/class/UnitEditor";
 import { confirmDialog } from "@/components/Dialog";
+import { Doors } from "@/components/Doors";
 import { Icon } from "@/components/Icon";
 import { InlineRename } from "@/components/InlineRename";
-import { Doors } from "@/components/Doors";
-import { ExamRow, SetRow } from "@/components/Library";
+import { AssignmentRow, dayLabel, DueRow, dueList, ExamRow, SetRow } from "@/components/Library";
 import { WritingPlaceholder } from "@/components/Practice";
-import { dayPlus } from "@/lib/client/dates";
-import { setStats } from "@/lib/client/derived";
-import { deleteCourse, saveCourse, saveExam, useLibrary } from "@/lib/client/store";
+import { Well } from "@/components/Well";
+import { levelOf, setStats } from "@/lib/client/derived";
+import { looseSets, unitSets } from "@/lib/client/places";
+import { deleteCourse, saveCourse, useLibrary } from "@/lib/client/store";
+import { apCourseNamed, loadApCourses, unitsOf, type ApCourse } from "@/lib/study/ap";
 import { daysUntil } from "@/lib/study/exam";
-import { newId } from "@/lib/study/ids";
-import { COURSE_HUES } from "@/lib/study/types";
+import { levelPercent } from "@/lib/study/well";
+import { COURSE_HUES, type Course, type Unit } from "@/lib/study/types";
+
+function UnitRow({ course, unit }: { course: Course; unit: Unit }) {
+  const { library } = useLibrary();
+  const sets = unitSets(library, course.id, unit.id);
+  const level = levelOf(library, sets.map((s) => s.id));
+  const next = dueList(
+    Object.values(library.exams).filter((e) => e.courseId === course.id && e.unitIds?.length === 1 && e.unitIds[0] === unit.id && daysUntil(e.date) >= 0),
+    Object.values(library.assignments).filter((a) => a.unitId === unit.id && !a.doneAt && a.due),
+  )[0];
+  const due = next && (next.kind === "test" ? { name: next.exam.name, date: next.exam.date } : { name: next.assignment.title, date: next.assignment.due! });
+  const about = [unit.weight, sets.length > 0 && `${sets.length} ${sets.length === 1 ? "set" : "sets"}`, due && `${due.name}: ${dayLabel(due.date).toLowerCase()}`].filter(Boolean).join(" · ");
+  return (
+    <Link href={`/class/${course.id}/unit/${unit.id}`} className="row-item">
+      <span className="row-text"><span className="row-title">{unit.name}</span>{about && <span className="small muted num">{about}</span>}</span>
+      <span className="row-end">
+        {sets.length > 0 && <><span className="small muted num">{levelPercent(level)}% full</span><Well level={level} size="sm" className="well-rim row-hide" /></>}
+        <span className="icon-go"><Icon name="arrowRight" /></span>
+      </span>
+    </Link>
+  );
+}
+
+/** For a class made before units came along, whose name is an AP course. */
+function useApCourse(course: Course | undefined): ApCourse | null {
+  const [found, setFound] = useState<ApCourse | null>(null);
+  const name = course && !course.units?.length ? course.name : null;
+  useEffect(() => {
+    if (!name || !/^ap\b/i.test(name)) return;
+    let current = true;
+    void loadApCourses().then((all) => current && setFound(apCourseNamed(all, name)), () => {});
+    return () => {
+      current = false;
+    };
+  }, [name]);
+  return name && found?.units.length ? found : null;
+}
 
 export default function ClassPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { library, ready } = useLibrary();
   const course = library.courses[id];
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState("");
-  const [date, setDate] = useState(() => dayPlus(7));
-  const [time, setTime] = useState("");
-  const [picked, setPicked] = useState<string[] | null>(null);
+  const [editing, setEditing] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const renameButton = useRef<HTMLButtonElement>(null);
+  const suggested = useApCourse(course);
 
   if (!ready) return <main className="page"><WritingPlaceholder text="Opening…" /></main>;
   if (!course) {
@@ -37,17 +73,19 @@ export default function ClassPage() {
       </main>
     );
   }
-  const sets = Object.values(library.sets).filter((s) => s.courseId === id).sort((a, b) => b.updatedAt - a.updatedAt);
+  const units = course.units ?? [];
+  const sets = looseSets(library, course);
   const exams = Object.values(library.exams).filter((e) => e.courseId === id);
-  // Upcoming tests nearest first, then past ones most recent first.
-  const upcoming = exams.filter((e) => daysUntil(e.date) >= 0).sort((a, b) => a.date.localeCompare(b.date));
+  const work = Object.values(library.assignments).filter((a) => a.courseId === id);
+  const upcoming = dueList(exams.filter((e) => daysUntil(e.date) >= 0), work.filter((a) => !a.doneAt));
   const past = exams.filter((e) => daysUntil(e.date) < 0).sort((a, b) => b.date.localeCompare(a.date));
-  const chosen = picked ?? sets.map((s) => s.id);
+  const done = work.filter((a) => a.doneAt).sort((a, b) => b.doneAt! - a.doneAt!);
+  const goes = [exams.length && `${exams.length} ${exams.length === 1 ? "test" : "tests"}`, work.length && `${work.length} ${work.length === 1 ? "assignment" : "assignments"}`].filter(Boolean).join(" and ");
 
   const remove = async () => {
     const ok = await confirmDialog({
       title: `Delete ${course.name}?`,
-      body: `${exams.length ? `Its ${exams.length} ${exams.length === 1 ? "test goes" : "tests go"} too. ` : ""}Its study sets stay, under Not in a class.`,
+      body: `${goes ? `Its ${goes} ${exams.length + work.length === 1 ? "goes" : "go"} too. ` : ""}Its study sets stay, under Not in a class.`,
       confirmLabel: "Delete class",
       danger: true,
     });
@@ -55,14 +93,6 @@ export default function ClassPage() {
     deleteCourse(course.id);
     router.push("/");
   };
-
-  function addExam(e: React.FormEvent) {
-    e.preventDefault();
-    if (!name.trim() || !date) return;
-    const exam = { id: newId("t"), courseId: id, name: name.trim().slice(0, 80), date, time: time || undefined, setIds: chosen, createdAt: Date.now() };
-    saveExam(exam);
-    router.push(`/test/${exam.id}`);
-  }
 
   return (
     <main className="page stack" style={{ gap: 32 }}>
@@ -86,52 +116,62 @@ export default function ClassPage() {
 
       <section className="stack">
         <div className="spread">
-          <h2 className="label">Tests</h2>
-          {!adding && <button className="btn btn-sm" onClick={() => setAdding(true)}><Icon name="plus" size={17} />Add a test</button>}
+          <h2 className="label">Coming up</h2>
+          <div className="row">
+            <Link href={`/assignment/new?class=${course.id}`} className="btn btn-sm"><Icon name="plus" size={17} />Assignment</Link>
+            <Link href={`/new?goal=cram&class=${course.id}`} className="btn btn-sm"><Icon name="plus" size={17} />Test</Link>
+          </div>
         </div>
-        {adding && (
-          <form className="card stack" onSubmit={addExam}>
-            <div className="row" style={{ alignItems: "flex-end" }}>
-              <label className="field" style={{ flex: "1 1 220px" }}><span>Name</span><input className="input" autoFocus placeholder="e.g. Unit 3 test" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
-              <label className="field"><span>Date</span><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
-              <label className="field"><span>Start time (optional)</span><input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
-            </div>
-            {sets.length > 0 && (
-              <fieldset className="stack" style={{ border: "none", padding: 0, margin: 0, gap: 6 }}>
-                <legend className="small muted" style={{ marginBottom: 6 }}>What it covers</legend>
-                {sets.map((s) => (
-                  <label key={s.id} className="check-row">
-                    <input type="checkbox" checked={chosen.includes(s.id)} onChange={(e) => setPicked(e.target.checked ? [...chosen, s.id] : chosen.filter((x) => x !== s.id))} />
-                    {s.title}
-                  </label>
-                ))}
-              </fieldset>
-            )}
-            <div className="row">
-              <button className="btn btn-primary" disabled={!name.trim() || !date}>Add test</button>
-              <button type="button" className="btn btn-ghost" onClick={() => setAdding(false)}>Cancel</button>
-            </div>
-          </form>
+        {upcoming.length > 0 ? (
+          <div className="grid">{upcoming.map((d) => <DueRow key={d.kind === "test" ? d.exam.id : d.assignment.id} item={d} />)}</div>
+        ) : (
+          <p className="empty">Nothing due. Add an assignment, a project or a test and Mullwell helps you get ready for it.</p>
         )}
-        {upcoming.length > 0 && <div className="grid">{upcoming.map((e) => <ExamRow key={e.id} exam={e} />)}</div>}
-        {past.length > 0 && (
-          <details>
-            <summary className="muted" style={{ cursor: "pointer", minHeight: 44, lineHeight: "44px" }}>Past tests ({past.length})</summary>
-            <div className="grid" style={{ paddingTop: 8 }}>{past.map((e) => <ExamRow key={e.id} exam={e} />)}</div>
-          </details>
-        )}
-        {!exams.length && !adding && <p className="empty">Add a test and Mullwell plans your reviews up to the day.</p>}
       </section>
 
       <section className="stack">
-        <h2 className="label">Study sets</h2>
-        {sets.length ? <div className="grid">{sets.map((s) => <SetRow key={s.id} set={s} stats={setStats(library, s.id)} />)}</div> : <p className="empty">No material yet. Start with one of these.</p>}
+        <div className="spread">
+          <h2 className="label">Units</h2>
+          {units.length > 0 && <button type="button" className="btn btn-sm" aria-expanded={editing} onClick={() => setEditing((e) => !e)}>{editing ? "Done" : "Add or change units"}</button>}
+        </div>
+        {suggested && (
+          <div className="card spread">
+            <p>College Board teaches {suggested.name} in {suggested.units.length} units.</p>
+            <button type="button" className="btn" onClick={() => saveCourse({ ...course, ap: suggested.id, units: unitsOf(suggested) })}>Add its {suggested.units.length} units</button>
+          </div>
+        )}
+        {editing || (!units.length && !suggested) ? (
+          <div className="card stack">
+            {!units.length && <p className="muted">Units keep each part of the class together: its notes, lessons, assignments and test.</p>}
+            <UnitEditor units={units} onChange={(next) => saveCourse({ ...course, units: next })} />
+            {editing && <p className="small muted">Removing a unit keeps its study sets, in the class but in no unit.</p>}
+          </div>
+        ) : (
+          units.length > 0 && <ul className={`rows hue-${course.hue}`}>{units.map((u) => <li key={u.id}><UnitRow course={course} unit={u} /></li>)}</ul>
+        )}
       </section>
 
+      {sets.length > 0 && (
+        <section className="stack">
+          <h2 className="label">{units.length ? "Not in a unit" : "Study sets"}</h2>
+          <div className="grid">{sets.map((s) => <SetRow key={s.id} set={s} stats={setStats(library, s.id)} />)}</div>
+        </section>
+      )}
+
       <section className="stack">
-        <h2 className="label">Add to this class</h2>
+        <h2 className="label">Study something for this class</h2>
         <Doors courseId={course.id} />
       </section>
+
+      {past.length + done.length > 0 && (
+        <details>
+          <summary className="muted" style={{ cursor: "pointer", minHeight: 44, lineHeight: "44px" }}>Done and past ({past.length + done.length})</summary>
+          <div className="grid" style={{ paddingTop: 8 }}>
+            {done.map((a) => <AssignmentRow key={a.id} assignment={a} />)}
+            {past.map((e) => <ExamRow key={e.id} exam={e} />)}
+          </div>
+        </details>
+      )}
     </main>
   );
 }

@@ -1,4 +1,5 @@
 "use client";
+import { MathText } from "@/components/MathText";
 import { useState } from "react";
 import { Drill } from "../Drill";
 import { Well } from "../Well";
@@ -45,8 +46,8 @@ export function CramSession({ items, minutes, setIds, testAt, onCite, onAgain, o
           <h3 className="heading">Still shaky</h3>
           {shaky.slice(0, 6).map((i) => (
             <div key={i.id} className="inset">
-              <p style={{ fontWeight: 600 }}>{i.prompt}</p>
-              <p className="muted">{i.answer}</p>
+              <p style={{ fontWeight: 600 }}><MathText text={i.prompt} /></p>
+              <p className="muted"><MathText text={i.answer} /></p>
             </div>
           ))}
         </div>

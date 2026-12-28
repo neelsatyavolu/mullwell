@@ -99,10 +99,10 @@ test("reports a question, edits an answer, and grades by hand when the grader is
 
 test("photos, extras, more material and deleting a set", async ({ page }) => {
   await page.goto("/new?goal=review");
-  await page.getByRole("button", { name: "PDF or photos" }).click();
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
   await page.locator('input[type="file"]').setInputFiles({ name: "board.png", mimeType: "image/png", buffer: png });
-  await expect(page.getByText("1 photo")).toBeVisible();
+  await expect(page.getByText("board.png")).toBeVisible();
+  await expect(page.getByText("picture", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Review these" }).click();
   await expect(page.getByRole("heading", { name: "What do you remember?" })).toBeVisible();
   await page.getByRole("tab", { name: "More" }).click();
@@ -111,7 +111,7 @@ test("photos, extras, more material and deleting a set", async ({ page }) => {
   await page.getByRole("button", { name: "Make an audio recap" }).click();
   await expect(page.getByText("So it's just breathing?")).toBeVisible();
   await page.getByRole("tab", { name: "Source" }).click();
-  await page.getByPlaceholder(/Paste the next lecture/).fill("Fermentation lets glycolysis continue without oxygen by turning NADH back into NAD+, making lactate in muscle cells.");
+  await page.getByLabel("Your material").fill("Fermentation lets glycolysis continue without oxygen by turning NADH back into NAD+, making lactate in muscle cells.");
   await page.getByRole("button", { name: "Add and practice" }).click();
   await page.getByRole("tab", { name: "More" }).click();
   await page.getByRole("button", { name: "Delete set" }).click();
@@ -121,7 +121,7 @@ test("photos, extras, more material and deleting a set", async ({ page }) => {
 
 test("a file still being read never replaces a topic typed since", async ({ page, ai }) => {
   await page.goto("/new?goal=learn");
-  await page.getByRole("button", { name: "PDF or photos" }).click();
+  await page.getByRole("button", { name: "My notes or files" }).click();
   // Pasted text files read almost at once, so hold the read back.
   await page.evaluate(() => {
     const read = Blob.prototype.text;
@@ -169,4 +169,15 @@ test("on a phone, each tab picked is fully in view", async ({ page }) => {
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(name === "More" ? 390 : 340);
   }
+});
+
+test("formulas show as formulas on a card, and prices stay prices", async ({ page }) => {
+  const item = { ...BANK[0], id: "m1", kind: "mcq", section: 2, status: "ok", prompt: "A $5 cart. What is \\(p\\)?", choices: ["\\(mv\\)", "$\\frac{m}{v}$", "It costs $2 or $3", "None"], answer: "\\(mv\\)", quote: "Momentum is $$p=mv.$$", explain: "By definition \\(p=mv\\)." };
+  await seedSet(page, { items: [item] });
+  await page.goto("/set/s_seed?tab=practice");
+  await expect(page.locator(".question .katex")).toHaveCount(1);
+  await expect(page.locator(".question")).toContainText("A $5 cart.");
+  await expect(page.locator(".choices .katex")).toHaveCount(2);
+  await expect(page.getByText("It costs $2 or $3")).toBeVisible();
+  await expect(page.locator(".katex-error")).toHaveCount(0);
 });

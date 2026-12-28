@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { SetRow } from "../Library";
 import { createSet, isUsable, MaterialInput, type Material } from "../MaterialInput";
-import { ClassPicker } from "./ClassPicker";
+import { ClassPicker, type Place } from "./ClassPicker";
 import { setStats } from "@/lib/client/derived";
 import { useLibrary } from "@/lib/client/store";
 
@@ -12,11 +12,11 @@ import { useLibrary } from "@/lib/client/store";
 
 const RECENT = 6;
 
-export function NewReview({ courseId, onReady }: { courseId: string; onReady: (setId: string) => void }) {
+export function NewReview({ place: from, onReady }: { place: Place; onReady: (setId: string) => void }) {
   const { library } = useLibrary();
   const [material, setMaterial] = useState<Material | null>(null);
-  const [course, setCourse] = useState(courseId);
-  const sets = Object.values(library.sets).filter((s) => s.sections.length && (!courseId || s.courseId === courseId)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, RECENT);
+  const [place, setPlace] = useState(from);
+  const sets = Object.values(library.sets).filter((s) => s.sections.length && (!from.courseId || s.courseId === from.courseId)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, RECENT);
   return (
     <div className="stack" style={{ gap: 24 }}>
       <h1 className="display">Which notes?</h1>
@@ -25,18 +25,18 @@ export function NewReview({ courseId, onReady }: { courseId: string; onReady: (s
         style={{ gap: 24 }}
         onSubmit={(e) => {
           e.preventDefault();
-          if (isUsable(material)) onReady(createSet(material, course || null, { goal: "review" }));
+          if (isUsable(material)) onReady(createSet(material, place.courseId || null, { unitId: place.unitId || undefined, goal: "review" }));
         }}
       >
-        <MaterialInput sources={["paste", "file", "lecture"]} level="exam" onChange={setMaterial} />
-        <ClassPicker value={course} onChange={setCourse} />
+        <MaterialInput sources={["notes", "lecture"]} level="exam" onChange={setMaterial} />
+        <ClassPicker value={place} onChange={setPlace} />
         <div><button className="btn btn-primary btn-lg" disabled={!isUsable(material)}>Review these</button></div>
       </form>
       {sets.length > 0 && (
         <section className="stack">
           <h2 className="label">Or notes you already have here</h2>
           <div className="grid">{sets.map((s) => <SetRow key={s.id} set={s} stats={setStats(library, s.id)} href={`/set/${s.id}?tab=notes`} />)}</div>
-          {courseId && <Link href="/new?goal=review" className="small muted">Show notes from every class</Link>}
+          {from.courseId && <Link href="/new?goal=review" className="small muted">Show notes from every class</Link>}
         </section>
       )}
     </div>

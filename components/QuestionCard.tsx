@@ -1,4 +1,5 @@
 "use client";
+import { MathText } from "@/components/MathText";
 import { useEffect, useRef, useState } from "react";
 import { editQuestionAnswer, reportQuestion, restoreQuestion } from "./FixQuestion";
 import { Frog, type FrogMood } from "./Frog";
@@ -181,7 +182,7 @@ export function QuestionCard({ item, sourceLabel, onGraded, onNext, onCite, onAs
         {done && item.concept && <span className="clamp-2">{item.concept}</span>}
         <span className="q-frog"><Frog mood={mood} size={58} /></span>
       </div>
-      <h2 className="question">{item.prompt}</h2>
+      <h2 className="question"><MathText text={item.prompt} /></h2>
 
       {item.kind === "mcq" ? (
         <div className="choices" role="group" aria-label="Choices">
@@ -190,7 +191,7 @@ export function QuestionCard({ item, sourceLabel, onGraded, onNext, onCite, onAs
             return (
               <button key={i} ref={(el) => { choiceEls.current[pos] = el; }} type="button" className={`choice${state}`} aria-pressed={choice === i} disabled={phase !== "answering"} onClick={() => setChoice(i)}>
                 <span className="choice-key">{LETTERS[pos]}</span>
-                <span>{item.choices?.[i]}</span>
+                <span><MathText text={item.choices?.[i] ?? ""} /></span>
               </button>
             );
           })}
@@ -249,7 +250,7 @@ export function QuestionCard({ item, sourceLabel, onGraded, onNext, onCite, onAs
       {phase === "self" && (
         <div className="stack fade-in">
           <p className="notice">Couldn&apos;t reach the grader. Compare with the answer and mark yourself.</p>
-          <div className="inset"><strong>Answer:</strong> {item.answer}</div>
+          <div className="inset"><strong>Answer:</strong> <MathText text={item.answer} /></div>
           <SourceQuote item={item} label={sourceLabel} onCite={onCite} />
           <div className="pills">
             {(["right", "partly", "wrong"] as Verdict[]).map((v) => (
@@ -266,15 +267,15 @@ export function QuestionCard({ item, sourceLabel, onGraded, onNext, onCite, onAs
           <VerdictStrip key={verdict} verdict={verdict}>
             {overruled ? <p>Counted as right.</p> : <>
               {result.verdict === "wrong" && confidence === "sure" && <p>You were sure about this one. Read the quote closely; confident mistakes are the easiest to fix once you see why.</p>}
-              {gaveUp ? <p>Not yet. Here&apos;s what your material says.</p> : result.feedback && <p>{result.feedback}</p>}
+              {gaveUp ? <p>Not yet. Here&apos;s what your material says.</p> : result.feedback && <p><MathText text={result.feedback} /></p>}
               {result.verdict === "right" && hints.length > 0 && <p>You had a hint, so this one comes back later without it.</p>}
             </>}
           </VerdictStrip>
           {item.kind !== "mcq" && verdict !== "right" && (
-            <div className="inset small"><strong>Model answer:</strong> {item.answer}</div>
+            <div className="inset small"><strong>Model answer:</strong> <MathText text={item.answer} /></div>
           )}
           <SourceQuote item={item} label={sourceLabel} onCite={onCite} />
-          {item.explain && <p className="muted">{item.explain}</p>}
+          {item.explain && <p className="muted"><MathText text={item.explain} /></p>}
           {item.unchecked && <p className="small faint">This answer key wasn&apos;t double-checked (the check couldn&apos;t run).</p>}
 
           {answerSaved && <p className="small muted" role="status">Answer saved. Later answers are checked against it.</p>}
@@ -303,7 +304,7 @@ export function QuestionCard({ item, sourceLabel, onGraded, onNext, onCite, onAs
                   <button type="button" className="btn btn-sm" onClick={() => void checkExplanation()}>Try again</button>
                 </div>
               )}
-              {explainResult && explainResult !== "grading" && explainResult !== "error" && <VerdictStrip verdict={explainResult.verdict}><p>{explainResult.feedback}</p></VerdictStrip>}
+              {explainResult && explainResult !== "grading" && explainResult !== "error" && <VerdictStrip verdict={explainResult.verdict}><p><MathText text={explainResult.feedback} /></p></VerdictStrip>}
             </div>
           )}
         </div>

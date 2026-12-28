@@ -21,10 +21,10 @@ function New() {
   const router = useRouter();
   const search = useSearchParams();
   const goal = GOALS.find((g) => g.id === search.get("goal"))?.id ?? "learn";
-  const courseId = search.get("class") ?? "";
+  const place = { courseId: search.get("class") ?? "", unitId: search.get("unit") ?? "" };
   // Nothing can be saved until the account's library is here.
   const { ready } = useLibrary();
-  const query = (g: StudyGoal) => `/new?goal=${g}${courseId ? `&class=${encodeURIComponent(courseId)}` : ""}`;
+  const query = (g: StudyGoal) => `/new?goal=${g}${place.courseId ? `&class=${encodeURIComponent(place.courseId)}` : ""}${place.unitId ? `&unit=${encodeURIComponent(place.unitId)}` : ""}`;
   return (
     <main className="page page-narrow stack" style={{ gap: 24 }}>
       <nav className="modes" aria-label="What you want to do">
@@ -32,9 +32,9 @@ function New() {
       </nav>
       <ConnectNotice />
       {!ready && <div className="skeleton" style={{ height: 360 }} aria-busy />}
-      {ready && goal === "learn" && <NewLearn courseId={courseId} onReady={(id) => router.push(`/set/${id}`)} />}
-      {ready && goal === "cram" && <NewCram courseId={courseId} onReady={(id) => router.push(`/test/${id}`)} />}
-      {ready && goal === "review" && <NewReview courseId={courseId} onReady={(id) => router.push(`/set/${id}`)} />}
+      {ready && goal === "learn" && <NewLearn place={place} onReady={(id) => router.push(`/set/${id}`)} />}
+      {ready && goal === "cram" && <NewCram place={place} onReady={(id) => router.push(`/test/${id}`)} />}
+      {ready && goal === "review" && <NewReview place={place} onReady={(id) => router.push(`/set/${id}`)} />}
     </main>
   );
 }

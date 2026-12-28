@@ -4,6 +4,7 @@ import "katex/dist/katex.min.css";
 import "./globals.css";
 import "./styles/study.css";
 import "./styles/well.css";
+import "./styles/class.css";
 import { DialogHost } from "@/components/Dialog";
 import { TopBar } from "@/components/TopBar";
 

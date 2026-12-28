@@ -97,7 +97,7 @@ test("a test that's over, one with no sets, and one that doesn't exist", async (
   await expect(page.getByRole("button", { name: "Start cramming" })).toHaveCount(0);
   await push(page, [{ ...exam({ id: "t_2", setIds: [] }), id: "t_2" }]);
   await page.goto("/test/t_2");
-  await expect(page.getByText("Pick which sets this test covers below.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Start with what's on it" })).toBeVisible();
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByLabel("Cellular respiration").check();
   await expect(page.getByRole("button", { name: "Start cramming" })).toBeEnabled();

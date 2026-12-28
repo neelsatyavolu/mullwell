@@ -1,4 +1,5 @@
 "use client";
+import { MathText } from "@/components/MathText";
 import { Icon } from "./Icon";
 import { VERDICT_TEXT } from "./Verdict";
 import { Well } from "./Well";
@@ -65,7 +66,7 @@ export function PracticeDone({ round, items, levels, lastAt, writing, onKeepGoin
             if (!item) return null;
             return (
               <div key={id} className="inset small spread">
-                <span className="clamp-2" style={{ flex: "1 1 240px", minWidth: 0 }}>{item.prompt}</span>
+                <span className="clamp-2" style={{ flex: "1 1 240px", minWidth: 0 }}><MathText text={item.prompt} /></span>
                 <span className="row" style={{ gap: 6 }}>
                   {/* Tone on the icon only, as in the verdict strip: amber text at 14px fails AA. */}
                   <span className="row" style={{ gap: 4 }}>

@@ -1,4 +1,5 @@
 "use client";
+import { MathText } from "@/components/MathText";
 import { useImperativeHandle, useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { nextHint } from "@/lib/client/grading";
@@ -33,7 +34,7 @@ export function Hints({ item, attempt, hints, onHint, disabled, ref }: Props) {
     <div className="stack" style={{ gap: 8 }}>
       <div className="stack" style={{ gap: 8 }} aria-live="polite">
         {hints.map((h, i) => (
-          <div key={i} className="hint fade-in"><span className="hint-icon"><Icon name="idea" /></span><p>{h}</p></div>
+          <div key={i} className="hint fade-in"><span className="hint-icon"><Icon name="idea" /></span><p><MathText text={h} /></p></div>
         ))}
       </div>
       {!disabled && (

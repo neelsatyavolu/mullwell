@@ -6,7 +6,7 @@ import { Markdown } from "./Markdown";
 import { runTask } from "@/lib/client/ai";
 import { contextSections } from "@/lib/client/jobs";
 import { readSession, tutorKey, writeSession } from "@/lib/client/session";
-import type { Item, StudySet } from "@/lib/study/types";
+import type { Item, Section } from "@/lib/study/types";
 
 // The tutor, one press away on every tab of a set. It opens beside the work,
 // knows the question or card on screen, and keeps the conversation while the
@@ -35,11 +35,22 @@ function savedTurns(setId: string): Turn[] {
   return Array.isArray(raw) ? raw.filter((t): t is Turn => (t?.role === "user" || t?.role === "assistant") && typeof t?.content === "string").slice(-MAX_TURNS) : [];
 }
 
-type Props = { set: StudySet; focus: TutorFocus | null; onClearFocus: () => void; onClose: () => void; onCite: (n: number) => void };
+/** What the conversation is about: one set, a whole unit, or an assignment. */
+export type TutorSubject = {
+  id: string;
+  sections: Section[];
+  /** Said before the first message. */
+  intro?: string;
+  starters?: string[];
+  /** The instructions of graded work, which the tutor guides but never writes. */
+  assignment?: string;
+};
 
-export function TutorDrawer({ set, focus, onClearFocus, onClose, onCite }: Props) {
+type Props = { subject: TutorSubject; focus: TutorFocus | null; onClearFocus: () => void; onClose: () => void; onCite: (n: number) => void };
+
+export function TutorDrawer({ subject, focus, onClearFocus, onClose, onCite }: Props) {
   const [mode, setMode] = useState<"socratic" | "direct">("socratic");
-  const [turns, setTurns] = useState<Turn[]>(() => savedTurns(set.id));
+  const [turns, setTurns] = useState<Turn[]>(() => savedTurns(subject.id));
   const [draft, setDraft] = useState(focus?.opener ?? "");
   const [streaming, setStreaming] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -61,7 +72,7 @@ export function TutorDrawer({ set, focus, onClearFocus, onClose, onCite }: Props
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  useEffect(() => writeSession(tutorKey(set.id), turns), [set.id, turns]);
+  useEffect(() => writeSession(tutorKey(subject.id), turns), [subject.id, turns]);
   useEffect(() => {
     const el = bodyRef.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -81,7 +92,7 @@ export function TutorDrawer({ set, focus, onClearFocus, onClose, onCite }: Props
     try {
       const { text: reply } = await runTask(
         "tutor",
-        { sections: contextSections(set.sections), mode, focus: focus?.context.slice(0, MAX_FOCUS), messages: next },
+        { sections: contextSections(subject.sections), mode, assignment: subject.assignment, focus: focus?.context.slice(0, MAX_FOCUS), messages: next },
         { onText: (_, all) => setStreaming((soFar = all)), signal: controller.signal },
       );
       setTurns((t) => [...t, { role: "assistant", content: reply || "…" }]);
@@ -110,8 +121,8 @@ export function TutorDrawer({ set, focus, onClearFocus, onClose, onCite }: Props
       <div className="tutor-body" ref={bodyRef}>
         {turns.length === 0 && streaming === null && (
           <div className="stack" style={{ gap: 12 }}>
-            <p className="muted">Ask about anything in this set. I&apos;ll point you to the passage it comes from.</p>
-            {!focus && <div className="row">{STARTERS.map((s) => <button key={s} type="button" className="pill" style={{ textAlign: "left" }} onClick={() => void ask(s)}>{s}</button>)}</div>}
+            <p className="muted">{subject.intro ?? "Ask about anything in this set. I'll point you to the passage it comes from."}</p>
+            {!focus && <div className="row">{(subject.starters ?? STARTERS).map((s) => <button key={s} type="button" className="pill" style={{ textAlign: "left" }} onClick={() => void ask(s)}>{s}</button>)}</div>}
           </div>
         )}
         {turns.map((t, i) =>

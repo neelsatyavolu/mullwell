@@ -10,7 +10,7 @@ const backup = z.object({
   app: z.literal("mullwell"),
   version: z.literal(BACKUP_VERSION),
   exportedAt: z.number(),
-  data: z.object({ courses: record, sets: record, exams: record, runs: record, cards: record, attempts: record }),
+  data: z.object({ courses: record, sets: record, exams: record, runs: record, cards: record, attempts: record, assignments: record.default({}) }),
 });
 
 export type Backup = z.infer<typeof backup>;

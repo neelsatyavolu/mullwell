@@ -62,6 +62,18 @@ function reply(task: string, input: Input): string {
     case "sheet": return SHEET;
     case "notes": return NOTES_MD;
     case "primer": return PRIMER;
+    // Says back which unit it was offered, and only gives a date if the sheet does.
+    case "brief": {
+      const sheet = String(input.instructions);
+      const unit = (input.units as string[]).findIndex((u) => u.includes("Energetics")) + 1;
+      return JSON.stringify({
+        title: "Enzyme lab report", kind: "assignment", due: /due/i.test(sheet) ? String(input.today) : null, time: "23:59", unit: unit || null,
+        summary: "You test how pH changes how fast an enzyme works, then explain the curve you get.", deliverable: "A two-page lab report with a graph.",
+        steps: ["Choose five pH values to test", "Run each one three times", "Graph rate against pH", "Explain the shape of the curve"],
+        ideas: [{ name: "How pH changes enzyme activity", why: "It's what your graph shows." }, { name: "Controls and fair tests", why: "The method section has to say what you kept the same." }],
+        watch: ["Cite at least three sources"],
+      }, null, 2);
+    }
     case "transcribe": return PRIMER;
     case "tutor": return "What do you already know about where the **electrons** end up? [§4]";
     case "map": return "flowchart TD\n  A[Glucose] --> B[Pyruvate]\n  B --> C[ATP]";

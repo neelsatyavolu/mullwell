@@ -1,4 +1,5 @@
 "use client";
+import { MathText } from "@/components/MathText";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { confirmDialog } from "./Dialog";
@@ -189,14 +190,14 @@ export function PracticeTest({ examId, items, draft, onClose, onStudy }: Props) 
         return (
           <article key={item.id} id={`q-${n + 1}`} tabIndex={-1} className="card stack test-q">
             <div className="spread small faint"><span className="num">Question {n + 1}</span>{set && <Link href={`/set/${set.id}`} className="faint">{set.title}</Link>}</div>
-            <h3 className="question" style={{ fontSize: 18, lineHeight: "28px" }}>{item.prompt}</h3>
+            <h3 className="question" style={{ fontSize: 18, lineHeight: "28px" }}><MathText text={item.prompt} /></h3>
             {item.kind === "mcq" ? (
               <div className="choices">
                 {(orders.get(item.id) ?? item.choices?.map((_, i) => i) ?? []).map((i, pos) => {
                   const state = g ? (i === item.correct ? " is-right" : String(i) === a ? " is-wrong" : "") : "";
                   return (
                     <button key={i} type="button" className={`choice${state}`} aria-pressed={a === String(i)} disabled={phase !== "taking"} onClick={() => setAnswer(String(i))}>
-                      <span className="choice-key">{LETTERS[pos]}</span><span>{item.choices?.[i]}</span>
+                      <span className="choice-key">{LETTERS[pos]}</span><span><MathText text={item.choices?.[i] ?? ""} /></span>
                     </button>
                   );
                 })}
@@ -215,12 +216,12 @@ export function PracticeTest({ examId, items, draft, onClose, onStudy }: Props) 
             )}
             {g !== undefined && (g ? (
               <div className="stack fade-in">
-                <VerdictStrip verdict={g.verdict}>{g.feedback && <p>{g.feedback}</p>}</VerdictStrip>
-                {item.kind !== "mcq" && g.verdict !== "right" && <div className="inset small"><strong>Model answer:</strong> {item.answer}</div>}
+                <VerdictStrip verdict={g.verdict}>{g.feedback && <p><MathText text={g.feedback} /></p>}</VerdictStrip>
+                {item.kind !== "mcq" && g.verdict !== "right" && <div className="inset small"><strong>Model answer:</strong> <MathText text={item.answer} /></div>}
                 <SourceQuote item={item} label={label(item)} />
               </div>
             ) : (
-              <p className="notice">Couldn&apos;t grade this one. Model answer: {item.answer}</p>
+              <p className="notice">Couldn&apos;t grade this one. Model answer: <MathText text={item.answer} /></p>
             ))}
           </article>
         );

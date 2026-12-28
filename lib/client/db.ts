@@ -1,7 +1,7 @@
 "use client";
 import { createStore, entries, set as idbSet, del as idbDel, clear as idbClear, setMany, get as idbGet } from "idb-keyval";
 import type { StoredCard } from "@/lib/study/schedule";
-import type { Attempt, Course, Exam, ExamRun, StudySet } from "@/lib/study/types";
+import type { Assignment, Attempt, Course, Exam, ExamRun, StudySet } from "@/lib/study/types";
 
 // A local copy of the signed-in account's library in IndexedDB, one database
 // per account and kind, so pages open instantly and work offline. The server
@@ -14,10 +14,11 @@ export type Library = {
   runs: Record<string, ExamRun>;
   cards: Record<string, StoredCard>;
   attempts: Record<string, Attempt>;
+  assignments: Record<string, Assignment>;
 };
 
 export type Kind = keyof Library;
-export const KINDS: Kind[] = ["courses", "sets", "exams", "runs", "cards", "attempts"];
+export const KINDS: Kind[] = ["courses", "sets", "exams", "runs", "cards", "attempts", "assignments"];
 
 type Store = ReturnType<typeof createStore>;
 const stores = new Map<string, Store>();
@@ -37,7 +38,7 @@ function store(kind: Kind): Store {
 }
 const metaStore = () => storeFor(`mullwell-${scope}-meta`, "meta");
 
-export const emptyLibrary = (): Library => ({ courses: {}, sets: {}, exams: {}, runs: {}, cards: {}, attempts: {} });
+export const emptyLibrary = (): Library => ({ courses: {}, sets: {}, exams: {}, runs: {}, cards: {}, attempts: {}, assignments: {} });
 
 export async function loadLibrary(): Promise<Library> {
   const loaded = await Promise.all(KINDS.map(async (k) => [k, Object.fromEntries(await entries(store(k)))] as const));

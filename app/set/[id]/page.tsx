@@ -1,7 +1,10 @@
 "use client";
+import { MathText } from "@/components/MathText";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Fill } from "@/components/class/Materials";
+import { ClassPicker } from "@/components/new/ClassPicker";
 import { CardsTab } from "@/components/CardsTab";
 import { ConnectNotice } from "@/components/ConnectNotice";
 import { confirmDialog } from "@/components/Dialog";
@@ -16,9 +19,10 @@ import { TabList, TabPanel } from "@/components/SetTabs";
 import { questionFocus, TutorDrawer, type TutorFocus } from "@/components/TutorDrawer";
 import { Well } from "@/components/Well";
 import { Lesson } from "@/components/lesson/Lesson";
-import { appendText } from "@/lib/client/create";
+import { appendMaterial, fileSet, fillSet, heldText, roomIn } from "@/lib/client/create";
+import { unitOf } from "@/lib/client/places";
 import { setStats } from "@/lib/client/derived";
-import { generateNotes, generateQuestions, recheck, useJob } from "@/lib/client/jobs";
+import { generateNotes, generatePrimer, generateQuestions, recheck, useJob } from "@/lib/client/jobs";
 import { deleteSet, updateSet, useLibrary } from "@/lib/client/store";
 import { levelPercent } from "@/lib/study/well";
 import type { StudySet } from "@/lib/study/types";
@@ -60,7 +64,6 @@ export default function SetPage() {
   /** Practice narrowed to the passages of ideas the student couldn't recall. */
   const [gaps, setGaps] = useState<number[] | null>(null);
   const [editing, setEditing] = useState(false);
-  const [adding, setAdding] = useState("");
   const questions = useJob(id, "questions");
   const prepare = useJob(id, "prepare");
   const lessonJob = useJob(id, "lesson");
@@ -123,6 +126,9 @@ export default function SetPage() {
   }
 
   const course = set.courseId ? library.courses[set.courseId] : null;
+  const unit = unitOf(course, set.unitId);
+  /** Its research or its photos failed, or the page closed before they finished. */
+  const bare = !set.sections.length && !prepare.running;
   const items = set.items.map((i) => ({ ...i, setId: set.id }));
   const ready_ = items.filter((i) => i.status === "ok");
   const writing = questions.running || prepare.running;
@@ -168,6 +174,7 @@ export default function SetPage() {
             ) : (
               <span>No class</span>
             )}
+            {course && unit && <><span aria-hidden>·</span><Link href={`/class/${course.id}/unit/${unit.id}`} style={{ textDecoration: "none" }}>{unit.name}</Link></>}
             <span className="set-origin" aria-hidden>·</span>
             <span className="set-origin">{set.origin === "web" ? "From the web" : "From your notes"}</span>
             {stats.ready > 0 && <><span aria-hidden>·</span><span className="num">{levelPercent(stats.level)}% full</span></>}
@@ -189,10 +196,30 @@ export default function SetPage() {
       {jobError && (
         <div className="notice notice-bad row" style={{ justifyContent: "space-between" }} role="alert">
           <span>{jobError}</span>
-          {questions.needsConnect || prepare.needsConnect ? <Link className="btn btn-sm" href="/settings">Connect</Link> : set.sections.length > 0 && <button className="btn btn-sm" onClick={() => void generateQuestions(set.id)}>Try again</button>}
+          {questions.needsConnect || prepare.needsConnect ? <Link className="btn btn-sm" href="/settings">Connect</Link> : questions.error && set.sections.length > 0 && <button className="btn btn-sm" onClick={() => void generateQuestions(set.id)}>Try again</button>}
         </div>
       )}
 
+      {bare ? (
+        <>
+        {heldText(set) && (
+          <div className="card stack">
+            <h2 className="heading">Your photos weren&apos;t all read</h2>
+            <p className="muted">This is what Mullwell has so far. Carry on with it, or add the photos again below and they&apos;ll be added to it.</p>
+            <div className="inset" style={{ maxHeight: 220, overflowY: "auto" }} tabIndex={0} role="region" aria-label="Text so far"><Markdown text={heldText(set)} /></div>
+            <div><button type="button" className="btn" onClick={() => fillSet(set.id, { text: "", images: [] })}>Carry on with this</button></div>
+          </div>
+        )}
+        <Fill
+          primary
+          limit={roomIn(set)}
+          onBring={(b) => fillSet(set.id, b)}
+          write={{ title: set.topic ? "Try the research again" : "Have it written", about: `Mullwell looks up ${set.topic ?? set.title} on the web and writes it for you.`, label: "Write it for me", onWrite: () => void generatePrimer(set.id, set.goal === "learn" ? "intro" : "exam") }}
+        />
+        <div><button type="button" className="btn btn-sm btn-danger" onClick={() => void remove()}>Delete set</button></div>
+        </>
+      ) : (
+      <>
       <TabList tabs={TABS} selected={tab} onSelect={selectTab}>
         {(t) => (
           <>
@@ -263,16 +290,12 @@ export default function SetPage() {
               {set.sections.map((s) => (
                 <section key={s.id} id={`passage-${s.id}`} className={`passage${lit === s.id ? " is-lit" : ""}`}>
                   <p className="small faint" style={{ marginBottom: 4 }}><span className="cite">§{s.id}</span> {s.title}</p>
-                  <div className="reading passage-text">{s.text}</div>
+                  <div className="reading passage-text"><MathText text={s.text} /></div>
                 </section>
               ))}
             </div>
-            {set.origin === "notes" && (
-              <div className="card stack">
-                <h3 className="heading">Add more material</h3>
-                <textarea className="textarea" rows={4} value={adding} onChange={(e) => setAdding(e.target.value)} placeholder="Paste the next lecture or chapter. New questions will be written from it." />
-                <div><button className="btn" disabled={adding.trim().length < 80} onClick={() => (appendText(set.id, adding), setAdding(""), selectTab("practice"))}>Add and practice</button></div>
-              </div>
+            {set.sections.length > 0 && !prepare.running && (
+              <Fill limit={roomIn(set)} onBring={(b) => (appendMaterial(set.id, b), selectTab("practice"))} bringLabel="Add and practice" />
             )}
           </div>
         )}
@@ -285,13 +308,7 @@ export default function SetPage() {
             <ConceptMap set={set} />
             <div className="card stack">
               <h3 className="heading">This set</h3>
-              <label className="field">
-                <span>Class</span>
-                <select className="select" value={set.courseId ?? ""} onChange={(e) => updateSet(set.id, (s) => ({ ...s, courseId: e.target.value || null }))}>
-                  <option value="">No class</option>
-                  {Object.values(library.courses).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-              </label>
+              <ClassPicker value={{ courseId: set.courseId ?? "", unitId: set.unitId ?? "" }} onChange={(p) => fileSet(set.id, p)} />
               <div className="row">
                 <button className="btn btn-sm" onClick={() => setEditing(true)}>Rename</button>
                 <button className="btn btn-sm btn-danger" onClick={() => void remove()}>Delete set</button>
@@ -301,8 +318,11 @@ export default function SetPage() {
         )}
       </TabPanel>
 
+      </>
+      )}
+
       {tutorOpen && set.sections.length > 0 && (
-        <TutorDrawer key={set.id} set={set} focus={tutorFocus} onClearFocus={() => setTutorFocus(null)} onClose={closeTutor} onCite={cite} />
+        <TutorDrawer key={set.id} subject={set} focus={tutorFocus} onClearFocus={() => setTutorFocus(null)} onClose={closeTutor} onCite={cite} />
       )}
     </main>
   );

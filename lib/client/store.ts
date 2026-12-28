@@ -6,7 +6,7 @@ import { Rating, type Grade } from "ts-fsrs";
 import { gradeFor, newCard, ratingToVerdict, review, type StoredCard } from "@/lib/study/schedule";
 import { newId } from "@/lib/study/ids";
 import { acknowledge, changeKey, enqueue, remoteWins, toBatches, type SyncChange } from "@/lib/study/sync";
-import type { Attempt, AttemptMode, AttemptSource, Confidence, Course, Exam, ExamRun, Item, StudySet, Verdict } from "@/lib/study/types";
+import type { Assignment, Attempt, AttemptMode, AttemptSource, Confidence, Course, Exam, ExamRun, Item, StudySet, Verdict } from "@/lib/study/types";
 
 // One in-memory copy of the signed-in account's library. Every change is
 // written to IndexedDB (instant, offline) and queued for the server (synced
@@ -258,6 +258,21 @@ export function saveExam(exam: Exam) {
   write("exams", exam.id, exam);
 }
 
+export function saveAssignment(assignment: Assignment) {
+  write("assignments", assignment.id, assignment);
+}
+
+/** Applies a change to the latest copy, so ticking a step never undoes what's being read in. */
+export function updateAssignment(id: string, change: (a: Assignment) => Assignment) {
+  const current = library.assignments[id];
+  if (current) saveAssignment(change(current));
+}
+
+/** Deletes an assignment; its study sets stay in the class. */
+export function deleteAssignment(id: string) {
+  drop("assignments", [id]);
+}
+
 export function saveRun(run: ExamRun) {
   write("runs", run.id, run);
 }
@@ -273,6 +288,7 @@ export function deleteSet(id: string) {
   drop("attempts", Object.entries(library.attempts).filter(([, a]) => a.setId === id).map(([key]) => key));
   drop("sets", [id]);
   for (const exam of Object.values(library.exams)) if (exam.setIds.includes(id)) saveExam({ ...exam, setIds: exam.setIds.filter((s) => s !== id) });
+  for (const a of Object.values(library.assignments)) if (a.setIds.includes(id)) saveAssignment({ ...a, setIds: a.setIds.filter((s) => s !== id) });
 }
 
 export function deleteExam(id: string) {
@@ -280,10 +296,11 @@ export function deleteExam(id: string) {
   drop("exams", [id]);
 }
 
-/** Deletes a class and its tests; its sets stay, unfiled. */
+/** Deletes a class with its tests and assignments; its sets stay, unfiled. */
 export function deleteCourse(id: string) {
   for (const exam of Object.values(library.exams)) if (exam.courseId === id) deleteExam(exam.id);
-  for (const set of Object.values(library.sets)) if (set.courseId === id) saveSet({ ...set, courseId: null });
+  for (const a of Object.values(library.assignments)) if (a.courseId === id) deleteAssignment(a.id);
+  for (const set of Object.values(library.sets)) if (set.courseId === id) saveSet({ ...set, courseId: null, unitId: undefined });
   drop("courses", [id]);
 }
 
@@ -353,8 +370,8 @@ export async function importLibrary(lib: Library) {
   }
 }
 
-export function createCourse(name: string, hue: Course["hue"]): Course {
-  const course: Course = { id: newId("c"), name: name.trim().slice(0, 80), hue, createdAt: Date.now() };
+export function createCourse(name: string, hue: Course["hue"], extra: Pick<Course, "ap" | "units"> = {}): Course {
+  const course: Course = { id: newId("c"), name: name.trim().slice(0, 80), hue, createdAt: Date.now(), ...extra };
   saveCourse(course);
   return course;
 }
